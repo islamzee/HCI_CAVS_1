@@ -27,7 +27,7 @@ spec:
       args:
         - bash
         - -c
-        - sleep 3; exec ros2 bag play /bag --loop --rate ${RATE:-1.0} --topics $(python3 /bridge/topics.py)
+        - sleep 3; exec ros2 bag play /bag --loop --clock --rate ${RATE:-1.0} --topics $(python3 /bridge/topics.py)
       env:
         - name: RATE
           value: "1.0"

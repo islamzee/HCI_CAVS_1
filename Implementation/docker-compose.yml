@@ -33,7 +33,7 @@ services:
     depends_on: [bridge]
     environment:
       RATE: "${RATE:-1.0}"
-    command: ["bash", "-c", "sleep 3; exec ros2 bag play /bag --loop --rate $${RATE} --topics $$(python3 /bridge/topics.py)"]
+    command: ["bash", "-c", "sleep 3; exec ros2 bag play /bag --loop --clock --rate $${RATE} --topics $$(python3 /bridge/topics.py)"]
     volumes:
       - "${BAG_DIR:-../Dataset/HCI-bag-v2}:/bag:ro,z"
     restart: unless-stopped

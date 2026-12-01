@@ -26,8 +26,8 @@ The `.mcap` file is too large for GitHub, so it is shared separately. This folde
    automatically when the file is here, and the window says "Using ...\HCI-bag-v2".
 
 The start scripts check the name and the exact size (`bag_files.txt`) before starting. If the download stopped
-early or the file is renamed, the window says so. Until the file is here, they use the small
-`autonomy_demo_slim` bag instead.
+early or the file is renamed, the window says so. Until the file is here, they use the small copy
+`Dataset/HCI-bag-v2_slim` (in the repo: same run, camera images one frame every 2 s, no point clouds).
 
 ## Rules
 - Don't commit the `.mcap` (git ignores it already) and don't rename the folder.

@@ -87,4 +87,4 @@ own (wss:// under https), so nothing else changes. Then port 8765 can stay close
 - **Load.** One browser gets about 100 kB/s. Playing the full bag reads about 270 MB/s from disk on average, so
   keep the bag on a local disk (not a network share).
 - **Several bags at once:** with Docker, run another copy with its own port and bag:
-  `PORT=8766 BAG_DIR=../Dataset/autonomy_demo_slim docker compose -p cavs2 up -d`. `pod.sh` runs one pod per user.
+  `PORT=8766 BAG_DIR=../Dataset/HCI-bag-v2_slim docker compose -p cavs2 up -d`. `pod.sh` runs one pod per user.

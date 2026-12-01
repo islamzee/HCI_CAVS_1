@@ -1,14 +1,14 @@
 # CAVS-1: start (or stop) the bag player + bridge on Windows.
 # Normally run by double-clicking start-windows.bat / stop-windows.bat.
 #   -Stop          stop the pod
-#   -Bag <folder>  bag folder (default: <repo>\Dataset\HCI-bag-v2 if its .mcap is there, else autonomy_demo_slim)
+#   -Bag <folder>  bag folder (default: <repo>\Dataset\HCI-bag-v2 if its .mcap is there, else HCI-bag-v2_slim)
 param([switch]$Stop, [string]$Bag)
 
 $Image  = "ghcr.io/islamzee/hci_cavs_1/cavs-bag-bridge:latest"
 $PodYml = Join-Path $PSScriptRoot "cavs-pod.yaml"
 $Repo   = Split-Path -Parent $PSScriptRoot
 $NewBag  = Join-Path $Repo "Dataset\HCI-bag-v2"
-$SlimBag = Join-Path $Repo "Dataset\autonomy_demo_slim"
+$SlimBag = Join-Path $Repo "Dataset\HCI-bag-v2_slim"
 
 function Fail($msg) { Write-Host "`n$msg" -ForegroundColor Red; exit 1 }
 function Step($msg) { Write-Host "`n== $msg" -ForegroundColor Cyan }
@@ -34,7 +34,7 @@ function Diagnose {
         $hint = "The pod cannot see the bag folder.`n" +
                 "  - Under '== podman machine' above, VM TYPE must be 'wsl'. If it says 'hyperv', delete that machine in Podman Desktop and create a new one with WSL.`n" +
                 "  - If the repo is inside OneDrive (path has 'OneDrive' in it), clone it somewhere else, e.g. C:\HCI_CAVS_1, and run this again.`n" +
-                "  - Check that $Bag has the .mcap file. For autonomy_demo_slim run 'git pull'; for HCI-bag-v2 see Dataset\HCI-bag-v2\README.md."
+                "  - Check that $Bag has the .mcap file. For HCI-bag-v2_slim run 'git pull'; for HCI-bag-v2 see Dataset\HCI-bag-v2\README.md."
     } elseif ($inside -match "/mtx/odom") {
         $hint = "Data is flowing inside the pod, but Windows cannot reach port 8765.`n" +
                 "  - Try http://127.0.0.1:8765/ in the browser.`n" +
@@ -100,7 +100,7 @@ if (-not $Bag) {
     $state = CheckBag $NewBag
     if ($state -eq "ok") { $Bag = $NewBag }
     elseif ($state -eq "missing") {
-        Write-Host "The new bag (HCI-bag-v2) is not downloaded yet, so using the small autonomy_demo_slim bag." -ForegroundColor Yellow
+        Write-Host "The full new bag (HCI-bag-v2) is not downloaded, so using the small copy HCI-bag-v2_slim (cameras every 2 s, no point clouds)." -ForegroundColor Yellow
         Write-Host "To get it, see Dataset\HCI-bag-v2\README.md"
         $Bag = $SlimBag
     }
