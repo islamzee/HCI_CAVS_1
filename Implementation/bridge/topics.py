@@ -4,7 +4,8 @@ Author: Zeenat Islam
 Single source of truth: the player replays only these topics (`python3 topics.py` prints them),
 and the bridge subscribes to them.
 
-Only recorded fields are copied (no derived or calculated values, C-021).
+Only recorded fields are copied (no derived or calculated values, C-021). The one exception is the
+topic rates message (see COUNT_ONLY below).
 Images and occupancy grids are re-encoded (JPEG / lossless PNG) so they fit the browser data budget.
 
 Send modes
@@ -18,6 +19,7 @@ from geometry_msgs.msg import PolygonStamped, TwistStamped
 from nav_msgs.msg import Odometry, OccupancyGrid, Path
 from nav2_msgs.msg import CollisionMonitorState
 from rcl_interfaces.msg import Log
+from sensor_msgs.msg import Imu, PointCloud2
 from std_msgs.msg import Bool
 from flir_camera_msgs.msg import ImageMetaData
 from mtx_nav2_msgs.msg import ArbiterStatus, DriveCommand, SafetyStatus
@@ -110,7 +112,18 @@ DEFAULT_CAMERA = 2                                    # C-013
 CAMERA_HZ = dict(default=2.0, min=0.2, max=10.0)      # C-011: viewer can change it
 CAMERA_WIDTH = 640                                    # px sent to the browser (recorded frames are 2048 x 1536)
 
-PLAYER_TOPICS = list(TOPICS) + CAMERAS
+# Topic rates (Sensors page): measured by the bridge from message arrivals, so these are calculated values,
+# the one exception to C-021 (Checkpoint 2 sketch; still needs the client's OK). Every topic above plus the cameras someone is viewing is measured, and
+# these extra topics are replayed and counted only (subscribed raw: never decoded, never sent to the browser).
+COUNT_ONLY = {
+    "/ouster/points": PointCloud2,        # 6.3 MB per scan at 10 Hz
+    "/ouster/imu": Imu,
+    "/dlio/odom_node/odom": Odometry,
+}
+RATES_HZ = 1.0          # topic_rates messages per second
+RATES_WINDOW_S = 5.0    # bag seconds of arrivals each rate is measured over
+
+PLAYER_TOPICS = list(TOPICS) + CAMERAS + list(COUNT_ONLY)
 
 if __name__ == "__main__":
     print(" ".join(PLAYER_TOPICS))

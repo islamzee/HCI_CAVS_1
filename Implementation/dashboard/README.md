@@ -54,7 +54,7 @@ Rules:
 | `css/app.css` | `.panel` (with `h3` header and `.actions`), `.kv` rows, `.btn` / `.btn.on`, `.dot.ok/.warn/.bad`, `.ok/.warn/.bad/.mute` text colours, `.empty`, `.mono` |
 | `../client/cavs-client.js` | `cameraSrc(d)`, `decodeGrid(d)`, `yawFromQuaternion(qz, qw)` |
 
-Topics and fields: [../Frontend_Data_Guide_v1.md](../Frontend_Data_Guide_v1.md).
+Topics and fields: [../Frontend_Data_Guide_v2.md](../Frontend_Data_Guide_v2.md).
 
 ## Other ways to open it
 - Data from a teammate's pod: `http://localhost:8765/dashboard/?ws=ws://<their-ip>:8765/`

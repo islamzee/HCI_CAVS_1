@@ -24,7 +24,7 @@ export default {
 };</pre>
     <p>Shared pieces: <code>.panel</code>, <code>.kv</code>, <code>.btn</code>, <code>.dot</code> styles in <code>css/app.css</code>;
        clock and number formatting in <code>js/lib/format.js</code>; grid and map drawing in <code>js/lib/draw.js</code>
-       (the Home page uses them). Field list: <code>Implementation/Frontend_Data_Guide_v1.md</code>.</p>
+       (the Home page uses them). Field list: <code>Implementation/Frontend_Data_Guide_v2.md</code>.</p>
   </section>
   <section class="panel"><h3>LIVE DATA FOR THIS MODULE<span class="mute" style="font-size:13px;font-weight:500">messages received · latest value</span></h3>
     <div style="overflow:auto"><table><tbody>${topics.map((t) =>

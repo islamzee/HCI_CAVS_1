@@ -31,8 +31,8 @@ if [ -z "${BAG_DIR:-}" ]; then
     problem=$(check_bag "$HERE/../Dataset/HCI-bag-v2")
     case "$problem" in
         "") BAG_DIR="$HERE/../Dataset/HCI-bag-v2" ;;
-        missing) BAG_DIR="$HERE/../Dataset/autonomy_demo_slim"
-                 echo "HCI-bag-v2 not downloaded (see Dataset/HCI-bag-v2/README.md); using autonomy_demo_slim" >&2 ;;
+        missing) BAG_DIR="$HERE/../Dataset/HCI-bag-v2_slim"
+                 echo "HCI-bag-v2 not downloaded (see Dataset/HCI-bag-v2/README.md); using HCI-bag-v2_slim (cameras every 2 s, no point clouds)" >&2 ;;
         *) echo "Dataset/HCI-bag-v2: $problem" >&2; exit 1 ;;
     esac
 fi
@@ -54,7 +54,7 @@ case "${1:-}" in
     # --restart=always: on a server, "podman-restart.service" starts them again after a reboot (Server_Setup_v1.md)
     podman run -d --restart=always --pod "$POD" --name cavs-bridge -v "$HERE:/web:$MNT" -v "$BAG_DIR:/bag:$MNT" "$IMAGE" python3 /bridge/bridge.py
     podman run -d --restart=always --pod "$POD" --name cavs-player -v "$BAG_DIR:/bag:$MNT" "$IMAGE" \
-      bash -c "sleep 3; exec ros2 bag play /bag --loop --rate $RATE --topics \$(python3 /bridge/topics.py)"
+      bash -c "sleep 3; exec ros2 bag play /bag --loop --clock --rate $RATE --topics \$(python3 /bridge/topics.py)"
     echo "Bag: $BAG_DIR"
     echo "Dashboard: http://localhost:$PORT/dashboard/   Probe page: http://localhost:$PORT/   websocket: ws://localhost:$PORT/   receive counts: http://localhost:$PORT/stats" ;;
   down)

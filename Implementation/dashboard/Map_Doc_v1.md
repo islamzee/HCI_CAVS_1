@@ -95,7 +95,7 @@ Several adjustments were made when translating the static `Map V2` Figma prototy
 
 ## 3. Discussion of Derived Calculations (`C-021`)
 
-Section 6 of `Frontend_Data_Guide_v1.md` defines client rule **C-021**:
+Section 6 of `Frontend_Data_Guide_v2.md` defines client rule **C-021**:
 
 > *Show recorded values, not calculated ones (C-021). Display fields as they come. Formatting is fine (units, rounding, clock time, colour by recorded status/level). Values the bag doesn't contain are not, unless the team agrees on them first. Examples: distance travelled, distance to goal, event counts, "2.9 s ago", measured Hz.*
 
@@ -113,7 +113,7 @@ During iterative development, a full derived-metrics version of `map.js` was bui
 
 ### Technical Risk of Browser-Side Rate & Age Calculations
 
-Even if the team approves certain UI-level derivations (such as distance traveled or event counts), **topic frequency (`Hz`), message staleness, and fault thresholds must not be computed in `map.js`**. Because `bridge/topics.py` throttles topics before forwarding them over WebSockets (and omits raw high-rate streams like `/ouster/points` and `/ouster/imu`), browser-side timers measure bridge send rates rather than actual vehicle sensor health. As noted in Section 7 of `Frontend_Data_Guide_v1.md`, accurate per-topic `Hz`, last-message age, and threshold checks need to come from the bridge itself.
+Even if the team approves certain UI-level derivations (such as distance traveled or event counts), **topic frequency (`Hz`), message staleness, and fault thresholds must not be computed in `map.js`**. Because `bridge/topics.py` throttles topics before forwarding them over WebSockets (and omits raw high-rate streams like `/ouster/points` and `/ouster/imu`), browser-side timers measure bridge send rates rather than actual vehicle sensor health. As noted in Section 7 of `Frontend_Data_Guide_v2.md`, accurate per-topic `Hz`, last-message age, and threshold checks need to come from the bridge itself.
 
 ## 4. Future Implementation
 

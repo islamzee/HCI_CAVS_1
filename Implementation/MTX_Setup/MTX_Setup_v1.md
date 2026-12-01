@@ -41,7 +41,7 @@ IMAGE=ghcr.io/islamzee/hci_cavs_1/cavs-bag-bridge:latest
 ```
 ./pod.sh up
 ```
-- It prints `Bag: /full/path/to/their/bag`. If it says `autonomy_demo_slim` instead, `pod.env` was not read:
+- It prints `Bag: /full/path/to/their/bag`. If it says `HCI-bag-v2_slim` instead, `pod.env` was not read:
   check the file name (`pod.env`, in the same folder as `pod.sh`) and the format above.
 - After about 10 seconds, `./pod.sh topics` should list `/mtx/odom` and other topics, and show a rate.
 

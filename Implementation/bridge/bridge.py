@@ -8,7 +8,7 @@ ROS spins in a background thread and stores the latest messages; an asyncio loop
 each connected browser at the rates set in topics.py. Each client has its own camera choice and
 camera rate (C-011, C-013).
 """
-import asyncio, base64, io, json, mimetypes, os, threading, time
+import asyncio, base64, io, json, mimetypes, os, statistics, struct, threading, time
 from collections import deque
 from http import HTTPStatus
 
@@ -16,11 +16,13 @@ import numpy as np
 import rclpy
 from rclpy.node import Node
 from rclpy.qos import QoSProfile, ReliabilityPolicy, DurabilityPolicy, HistoryPolicy
+from rosgraph_msgs.msg import Clock
 from sensor_msgs.msg import Image as ImageMsg
 from PIL import Image
 import websockets
 
-from topics import TOPICS, CAMERAS, DEFAULT_CAMERA, CAMERA_HZ, CAMERA_WIDTH, stamp
+from topics import (TOPICS, CAMERAS, DEFAULT_CAMERA, CAMERA_HZ, CAMERA_WIDTH, COUNT_ONLY, RATES_HZ,
+                    RATES_WINDOW_S, stamp)
 
 PORT = int(os.environ.get("BRIDGE_PORT", 8765))
 TICK = 0.05                                     # s between send passes per client
@@ -100,6 +102,7 @@ class Store:
         spec = TOPICS.get(topic, {})
         if "skip" in spec and spec["skip"](msg):
             return
+        RATES.arrive(topic, header_stamp(msg))
         with self.lock:
             self.seq += 1
             self.counts[topic] = self.counts.get(topic, 0) + 1
@@ -147,6 +150,95 @@ def encode(topic, data):
 STORE = Store()
 
 
+# ----------------------------------------------------------------------------- topic rates (measured, not recorded)
+def header_stamp(msg):
+    """Recorded header stamp in seconds, or None (no header, or a sensor's own clock instead of epoch time)."""
+    h = getattr(msg, "header", None)
+    t = stamp(h.stamp) if h is not None else None
+    return t if t is not None and t >= 1e9 else None
+
+
+def raw_stamp(b):
+    """Header stamp read straight from a serialized message (CDR little-endian; std_msgs/Header is the first field)."""
+    if len(b) < 12 or b[1] != 1:
+        return None
+    sec, nsec = struct.unpack_from("<iI", b, 4)
+    t = sec + nsec * 1e-9
+    return t if t >= 1e9 else None
+
+
+class Rates:
+    """Arrival times per topic, in bag time (/clock from the player; wall time when there is none, e.g. live).
+    Gives measured rate, time since the last message and stamp delay (arrival minus header stamp) per topic."""
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.arrivals = {}     # topic -> deque of (arrival bag time, stamp delay or None), last RATES_WINDOW_S only
+        self.last = {}         # topic -> arrival bag time of the latest message
+        self.clock = None      # (bag time, monotonic time it arrived, bag seconds per wall second)
+        self.cached = (0.0, None)
+
+    def _now(self):
+        if self.clock is None: return time.time()
+        t, mono, speed = self.clock
+        return t + (time.monotonic() - mono) * speed
+
+    def on_clock(self, t):
+        mono = time.monotonic()
+        with self.lock:
+            if self.clock is None or t < self.clock[0] - 1.0:      # first /clock, or the bag looped
+                self.arrivals.clear(); self.last.clear(); self.clock = (t, mono, 1.0)
+                return
+            t0, m0, speed = self.clock
+            if mono > m0: speed = min(10.0, max(0.0, (t - t0) / (mono - m0)))
+            self.clock = (t, mono, speed)
+
+    def arrive(self, topic, header_t):
+        with self.lock:
+            now = self._now()
+            q = self.arrivals.setdefault(topic, deque())
+            q.append((now, None if header_t is None else now - header_t))
+            self.last[topic] = now
+            while q[0][0] < now - RATES_WINDOW_S: q.popleft()
+
+    def forget(self, topic):
+        with self.lock: self.arrivals.pop(topic, None); self.last.pop(topic, None)
+
+    def clear(self):
+        with self.lock: self.arrivals.clear(); self.last.clear()
+
+    def _entry(self, topic, now):
+        if topic not in self.last: return None
+        q = self.arrivals.get(topic, deque())
+        while q and q[0][0] < now - RATES_WINDOW_S: q.popleft()
+        n = len(q)
+        if n >= 2:
+            span, gap = q[-1][0] - q[0][0], now - q[-1][0]
+            # a stopped topic decays towards 0 instead of keeping its old rate until the window empties
+            hz = (n - 1) / span if span > 0 and gap <= 2 * span / (n - 1) else (n - 1) / max(now - q[0][0], 1e-6)
+        else:
+            hz = n / RATES_WINDOW_S
+        delays = [d for _, d in q if d is not None]
+        return {"hz": round(hz, 2), "last_msg_s": round(max(0.0, now - self.last[topic]), 3),
+                "stamp_delay_s": round(statistics.median(delays), 4) if delays else None}
+
+    def json(self, subscribed_cams):
+        """topic_rates message, built at most once per period and shared by every browser."""
+        mono = time.monotonic()
+        with self.lock:
+            if self.cached[1] is not None and mono - self.cached[0] < 0.5 / RATES_HZ:
+                return self.cached[1]
+            now = self._now()
+            topics = [t for t in TOPICS if t != "/rosout"] + CAMERAS + list(COUNT_ONLY)
+            rates = {t: self._entry(t, now) for t in topics}
+            j = json.dumps({"type": "topic_rates", "window_s": RATES_WINDOW_S, "rates": rates,
+                            "not_subscribed": [c for c in CAMERAS if c not in subscribed_cams]}, separators=(",", ":"))
+            self.cached = (mono, j)
+            return j
+
+
+RATES = Rates()
+
+
 # ----------------------------------------------------------------------------- ROS side
 class BridgeNode(Node):
     def __init__(self):
@@ -155,6 +247,13 @@ class BridgeNode(Node):
                          reliability=ReliabilityPolicy.RELIABLE, durability=DurabilityPolicy.VOLATILE)
         for topic, spec in TOPICS.items():
             self.create_subscription(spec["type"], topic, lambda m, t=topic: STORE.put(t, m), qos)
+        # counted for topic rates only: raw bytes, never decoded (a LiDAR scan is 6.3 MB). Reliable, as recorded:
+        # best effort drops most LiDAR scans, which would show a false low rate.
+        for topic, typ in COUNT_ONLY.items():
+            self.create_subscription(typ, topic, lambda b, t=topic: RATES.arrive(t, raw_stamp(b)), qos, raw=True)
+        clock_qos = QoSProfile(history=HistoryPolicy.KEEP_LAST, depth=1,
+                               reliability=ReliabilityPolicy.BEST_EFFORT, durability=DurabilityPolicy.VOLATILE)
+        self.create_subscription(Clock, "/clock", lambda m: RATES.on_clock(stamp(m.clock)), clock_qos)
         self.cam_subs = {}
         self.create_timer(0.2, self.update_cameras)
 
@@ -169,6 +268,7 @@ class BridgeNode(Node):
             self.get_logger().info(f"subscribed {t}")
         for c in set(self.cam_subs) - wanted:
             self.destroy_subscription(self.cam_subs.pop(c))
+            RATES.forget(CAMERAS[c])                 # no longer measured, so don't report a stale rate
             self.get_logger().info(f"unsubscribed {CAMERAS[c]}")
 
 
@@ -190,6 +290,7 @@ class Client:
         self.camera = DEFAULT_CAMERA
         self.camera_hz = CAMERA_HZ["default"]
         self.sent_seq, self.sent_t = {}, {}
+        self.rates_t = 0.0
         with STORE.lock:
             self.ev_seq = STORE.events[-1][0] if STORE.events else 0
             # latest value of each event topic + recent /rosout, in the order they arrived
@@ -225,6 +326,9 @@ async def sender(ws, cl: Client):
             if j is None: continue
             cl.sent_seq[t], cl.sent_t[t] = seq, now
             out.append(j)
+        if now - cl.rates_t >= 1.0 / RATES_HZ:
+            with STORE.lock: cams = {CAMERAS[c] for c in STORE.wanted_cams}
+            out.append(RATES.json(cams)); cl.rates_t = now
         for j in out:
             await ws.send(j)
         await asyncio.sleep(TICK)

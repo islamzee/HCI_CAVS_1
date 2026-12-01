@@ -2,11 +2,12 @@
 
 Author: Zeenat Islam
 
-The recorded run `autonomy_demo_0` (ROS 2 Jazzy, 72 s) is replayed on a loop inside a Podman pod and
-streamed to the browser over a websocket. The browser dashboard connects to `ws://<host>:8765/`.
-Bags: **HCI-bag-v2** (16 Nov 2026, 85 s, real camera images; 22.6 GB, downloaded separately: see
-[Dataset/HCI-bag-v2/README.md](../Dataset/HCI-bag-v2/README.md)) and `Dataset/autonomy_demo_slim` (19 MB, in this repo,
-used until the new bag is downloaded).
+A recorded run (ROS 2 Jazzy) is replayed on a loop inside a Podman pod and streamed to the browser over a
+websocket. The browser dashboard connects to `ws://<host>:8765/`.
+Bags: **HCI-bag-v2** (`hopefully_fixed_0`, 16 Nov 2026, 85 s, real camera images; 22.6 GB, downloaded separately:
+see [Dataset/HCI-bag-v2/README.md](../Dataset/HCI-bag-v2/README.md)) and `Dataset/HCI-bag-v2_slim` (236 MB, in this
+repo, used until the full bag is downloaded: camera images one frame every 2 s, no point clouds). It replaces
+the slim copy of the old run `autonomy_demo_0`.
 
 ```
  Podman pod "cavs"  (port 8765 published to the host)
@@ -23,7 +24,7 @@ used until the new bag is downloaded).
 
 1. **Install [Podman Desktop](https://podman-desktop.io)** and open it once. Accept its offer to set up WSL and a Podman machine (a restart may be needed).
 2. **Clone or pull this repo**, then **download the new bag** into `Dataset\HCI-bag-v2` as described in
-   [its README](../Dataset/HCI-bag-v2/README.md). Without it, the small `autonomy_demo_slim` bag (in the repo) is used.
+   [its README](../Dataset/HCI-bag-v2/README.md). Without it, the smaller `HCI-bag-v2_slim` copy (in the repo) is used.
 3. **Double-click `Implementation\start-windows.bat`.** The first run downloads about 1 GB. Your browser then opens the dashboard at `http://localhost:8765/dashboard/` with live data. (`http://localhost:8765/` is the probe page that lists every topic.)
 
 To stop, double-click `Implementation\stop-windows.bat`. To get updates, `git pull` and run `start-windows.bat` again.
@@ -39,9 +40,9 @@ If something goes wrong, the window says what to do. To see the player's own mes
 | Pod starts but `http://localhost:8765/` doesn't load | A VPN or antivirus can block WSL networking. Disconnect the VPN and run `start-windows.bat` again. |
 | Your laptop can't run Podman at all | Skip Podman. Connect your front end to a teammate's running pod: `new CavsClient("ws://<their-ip>:8765/")`. You must be on the same network, and campus Wi-Fi may block it. A pod on a Mac accepts these connections. A pod on Windows has not been tried yet. |
 
-Only slim bags go in the repo (`Dataset/*_slim/`, made with `make_slim_bag.sh`). Full bags (18 GB) are over GitHub's 100 MB file limit and stay out (`.gitignore`).
+Only slim bags go in the repo (`Dataset/*_slim/`, made with `make_slim_bag.sh`, split into files under 100 MB). Full bags (18–23 GB) are over GitHub's 100 MB file limit and stay out (`.gitignore`).
 
-**Building a module?** Start with [dashboard/README.md](dashboard/README.md): the shared app, which file is yours, and the page shape. The topics and fields are in [Frontend_Data_Guide_v1.md](Frontend_Data_Guide_v1.md).
+**Building a module?** Start with [dashboard/README.md](dashboard/README.md): the shared app, which file is yours, and the page shape. The topics and fields are in [Frontend_Data_Guide_v2.md](Frontend_Data_Guide_v2.md).
 
 **Linux server:** see [Server_Setup_v1.md](Server_Setup_v1.md).
 
@@ -52,7 +53,7 @@ podman machine init --cpus 6 --memory 8192 --disk-size 40
 podman machine start
 cd Implementation
 ./pod.sh build
-./pod.sh up        # uses Dataset/HCI-bag-v2 if downloaded, else autonomy_demo_slim
+./pod.sh up        # uses Dataset/HCI-bag-v2 if downloaded, else HCI-bag-v2_slim
 ```
 
 ## Details: manual commands (any OS)
@@ -96,13 +97,13 @@ Check pages:
 | bridge/probe.html | Test page served by the bridge |
 | dashboard/ | The shared dashboard app (Home built; other pages are placeholders for their owners). See dashboard/README.md |
 | start-windows.bat, stop-windows.bat, start-windows.ps1 | One-click start/stop on Windows (Podman machine, image, bag volume, pod, browser) |
-| Frontend_Data_Guide_v1.md | For module developers: connecting, topics per module, field reference |
+| Frontend_Data_Guide_v2.md | For module developers: connecting, topics per module, field reference |
 | client/cavs-client.js, client/example.html | Browser helper (connect, reconnect, per-topic callbacks, grid decoding) and a working example |
 | cavs-pod.yaml | Pod definition for `podman kube play` (Windows and macOS) |
 | docker-compose.yml | The same two containers for a Linux server with Docker |
 | Server_Setup_v1.md | Running it on a Linux server (Podman or Docker, restart after reboot, firewall, HTTPS proxy) |
 | pod.sh | build / up / down / logs / status / topics (macOS/Linux) |
-| make_slim_bag.sh | Small copy of a bag: dashboard topics only, zstd-compressed (autonomy_demo: 18 GB → 19 MB, same message counts; the saturated camera frames compress to almost nothing) |
+| make_slim_bag.sh, slim_bag.py | Small copy of a bag: dashboard topics only, zstd-compressed, split into files under 100 MB, no point clouds. Camera images thinned with `CAM_FPS` (default 0.5). HCI-bag-v2: 22.6 GB → 236 MB, every other topic keeps all its messages. The old autonomy_demo (18 GB → 19 MB) was made with every camera frame (`CAM_FPS=0`), because its white frames compressed to almost nothing. |
 | ../.github/workflows/container.yml | Builds and publishes the image to ghcr.io |
 | entrypoint.sh | Sources ROS and the custom messages |
 
@@ -114,6 +115,7 @@ Server → browser, one JSON object per websocket message:
 {"type":"settings", "camera":0, "camera_hz":2.0}        (reply to a command)
 {"type":"history_end", "messages":205}                  (after the connect-time history: latest message of each event topic + last 200 /rosout lines)
 {"type":"playback", "event":"restart"}                  (the bag looped back to the start)
+{"type":"topic_rates", "window_s":5, "rates":{topic:{hz,last_msg_s,stamp_delay_s}|null}, "not_subscribed":[cameras]}   (once a second)
 ```
 Browser → server:
 ```
@@ -122,14 +124,18 @@ Browser → server:
 ```
 
 Data rules:
-- Only recorded fields are sent (C-021). Each topic's fields are listed in `bridge/topics.py`.
+- Only recorded fields are sent (C-021). Each topic's fields are listed in `bridge/topics.py`. The exception is
+  `topic_rates`: per-topic rate, time since the last message and stamp delay, measured by the bridge in bag time.
+  The player runs with `--clock` for this. `/ouster/points`, `/ouster/imu` and `/dlio/odom_node/odom` are
+  replayed and counted only: subscribed raw, never decoded or sent. The pod uses about 10% more of one CPU core
+  for this (measured 1 Dec 2026 on the MacBook: player 13% → 24%, bridge unchanged at about 45%).
 - `stamp` is the recorded `header.stamp` in seconds. Camera stamps use the camera's own clock, the same as in the bag.
 - Event-like topics (`/rosout`, `/diagnostics`, `/mtx/arbiter_status`, `/mtx/estop`, `/mtx/nav/collision_monitor_state`, `/plan`) are sent in full.
 - High-rate topics are sent as the latest value at a capped rate. A state change (for example `ok` / `inhibit_reasons` on `/mtx/velocity_filter/status`, telemetry status, or drive command `source`) is sent at once.
 - Occupancy grids are sent as a lossless 8-bit PNG of the cell values (0–100; unknown −1 is stored as 255), plus `width`, `height`, `resolution` and `origin`. PNG row 0 is grid row 0, so the browser flips it vertically. Colours are chosen in the browser.
 - Camera frames are sent as JPEG, 640 px wide, for display; `width`, `height` and `encoding` are the recorded values. The bridge subscribes only to cameras a browser is viewing (raw frames are 3.1 MB each).
 - `/rosout` lines from nodes running in the pod (`cavs_ws_bridge`, `rosbag2_player`) are dropped, so the log shows recorded lines only.
-- Not streamed: `/ouster/points` and other point clouds, `/tf`, the Ouster images.
+- Not streamed: `/ouster/points` and other point clouds (counted for `topic_rates` only), `/tf`, the Ouster images.
 
 ## Measured (9 Nov 2026, MacBook arm64, Podman 6.1.4 VM 6 CPU / 8 GB)
 - Player keeps real time: `/mtx/odom` about 95–100 Hz, `/cam_2/image_raw` about 18 Hz received by the bridge (recorded 100 / 18.8 Hz).

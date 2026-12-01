@@ -7,8 +7,9 @@
 //   cavs.onStatus((s) => console.log(s));          // "connecting" | "open" | "closed"
 //   cavs.onRestart(() => clearMyLog());            // bag started again from 00:00
 //   cavs.setCamera(0); cavs.setCameraRate(5);
+//   cavs.onTopicRates((r) => r.rates["/mtx/odom"]?.hz);   // measured by the bridge, once a second
 //
-// Field names are listed in Implementation/Frontend_Data_Guide_v1.md.
+// Field names are listed in Implementation/Frontend_Data_Guide_v2.md.
 
 export class CavsClient {
   constructor(url = "ws://localhost:8765/", { reconnectMs = 2000 } = {}) {
@@ -18,6 +19,8 @@ export class CavsClient {
     this.statusHandlers = new Set();
     this.restartHandlers = new Set();
     this.settingsHandlers = new Set();
+    this.ratesHandlers = new Set();
+    this.topicRates = null;         // latest topic_rates message from the bridge
     this.last = new Map();          // topic -> latest data
     this.settings = null;           // { camera, camera_hz, ... } from the bridge
     this.historyDone = false;       // true once the connect-time history has arrived
@@ -36,6 +39,9 @@ export class CavsClient {
   onStatus(fn) { this.statusHandlers.add(fn); fn(this.status); return () => this.statusHandlers.delete(fn); }
   onRestart(fn) { this.restartHandlers.add(fn); return () => this.restartHandlers.delete(fn); }
   onSettings(fn) { this.settingsHandlers.add(fn); if (this.settings) fn(this.settings); return () => this.settingsHandlers.delete(fn); }
+  /** Call fn(msg) about once a second with { window_s, rates: { topic: { hz, last_msg_s, stamp_delay_s } | null },
+   *  not_subscribed: [camera topics nobody is viewing, so not measured] }. Measured by the bridge, not recorded. */
+  onTopicRates(fn) { this.ratesHandlers.add(fn); if (this.topicRates) fn(this.topicRates); return () => this.ratesHandlers.delete(fn); }
 
   /** Latest data received on a topic, or undefined. */
   latest(topic) { return this.last.get(topic); }
@@ -72,10 +78,13 @@ export class CavsClient {
     } else if (m.type === "hello" || m.type === "settings") {
       this.settings = { ...(this.settings || {}), ...m };
       for (const fn of this.settingsHandlers) fn(this.settings);
+    } else if (m.type === "topic_rates") {
+      this.topicRates = m;
+      for (const fn of this.ratesHandlers) fn(m);
     } else if (m.type === "history_end") {
       this.historyDone = true;
     } else if (m.type === "playback" && m.event === "restart") {
-      this.last.clear();
+      this.last.clear(); this.topicRates = null;
       for (const fn of this.restartHandlers) fn();
     }
   }
