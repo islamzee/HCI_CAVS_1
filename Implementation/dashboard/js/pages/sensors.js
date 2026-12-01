@@ -110,7 +110,7 @@ const TEMPLATE = `
     <section class="panel rates"><h3><span>TOPIC RATES</span></h3>
       <div class="tr head"><span>Topic</span><span>Expected</span><span>Measured</span><span>Last msg</span><span>Delay</span></div>
       <div id="rates"></div>
-      <div class="legend"><span><b class="warn">●</b> Amber: under <span id="lgPct"></span> % of expected or stamp delay over <span id="lgDelay"></span> ms</span><span><b class="bad">●</b> Red: no message for <span id="lgNone"></span> ms</span></div>
+      <div class="legend"><span><b class="warn">●</b> Amber: under <span id="lgPct"></span> % of expected or stamp delay over <span id="lgDelay"></span> ms</span><span><b class="bad">●</b> Red: no message for <span id="lgNone"></span> ms (or 3 missed messages, if longer)</span></div>
       <div class="src" id="ratesNote"></div>
     </section>
 
@@ -195,7 +195,8 @@ export default {
         : "Waiting for the bridge's topic rates.");
       $("rates").innerHTML = TOPIC_ROWS.map(([topic, exp]) => {
         const st = topicStats(topic), nv = !st && notViewed(topic);
-        const crit = !!st && st.lastMsgS * 1000 > noMsg;
+        const redMs = Math.max(noMsg, 3000 / exp);
+	const crit = !!st && st.lastMsgS * 1000 > redMs;
         const lowRate = !!st && st.hz < exp * pct / 100, slow = !!st && st.delayS != null && st.delayS * 1000 > delay;
         const cell = (v, text, tone) => `<span class="mono ${tone}">${v == null ? "—" : text}</span>`;
         const head = `<span class="mono" title="${escapeHtml(topic)}">${escapeHtml(topic)}</span><span class="mono mute">${exp} Hz</span>`;
