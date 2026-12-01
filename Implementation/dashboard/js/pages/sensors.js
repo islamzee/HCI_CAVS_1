@@ -3,8 +3,8 @@
 // Left: camera (default CAM 1, Default camera setting) or the LiDAR occupancy grid (C-016), switched with buttons.
 // Right (Checkpoint 2 sketch): Topic Rates table (expected rate, measured rate, last message, stamp delay per topic,
 // amber/red by the fault thresholds in Settings), then the data ages and LiDAR telemetry the safety filter records.
-// Measured rate, last message and stamp delay are not in the stream yet (bridge change planned, see
-// Frontend_Data_Guide_v1.md), so those cells show "—" until topicStats() below is connected.
+// Measured rate, last message and stamp delay come from the bridge's topic_rates message (cavs.onTopicRates; measured
+// in bag time, not recorded). See "Topic rates" in Frontend_Data_Guide_v2.md.
 
 import { cameraSrc, yawFromQuaternion } from "../../../client/cavs-client.js";
 import { num, ms, escapeHtml } from "../lib/format.js";
@@ -111,7 +111,7 @@ const TEMPLATE = `
       <div class="tr head"><span>Topic</span><span>Expected</span><span>Measured</span><span>Last msg</span><span>Delay</span></div>
       <div id="rates"></div>
       <div class="legend"><span><b class="warn">●</b> Amber: under <span id="lgPct"></span> % of expected or stamp delay over <span id="lgDelay"></span> ms</span><span><b class="bad">●</b> Red: no message for <span id="lgNone"></span> ms</span></div>
-      <div class="src" id="ratesNote">Measured rate, last message and stamp delay need the bridge to record them (not in the stream yet).</div>
+      <div class="src" id="ratesNote"></div>
     </section>
 
     <section class="panel"><h3><span>SENSOR HEALTH</span></h3>
@@ -179,26 +179,33 @@ export default {
     }
 
     // ------------------------------------------------------------ topic rates (Checkpoint 2 sketch, right side)
-    // Expected rates are the recorded rates from the sketch. Measured rate, last-message age and stamp delay must come
-    // from the bridge (planned; don't compute them from the throttled stream). Return { hz, lastMsgS, delayS } per topic
-    // here once the bridge sends them; until then the cells show "—" and no row is coloured.
+    // Expected rates are the recorded rates from the sketch. Measured rate, last message and stamp delay are measured by
+    // the bridge (topic_rates, once a second). An entry is null until the topic's first message; cameras nobody is
+    // viewing are null and listed in not_subscribed, shown as "not viewed" (not red).
     const TOPIC_ROWS = [["/cam_0/image_raw", 19], ["/cam_1/image_raw", 19], ["/cam_2/image_raw", 19], ["/ouster/points", 10],
       ["/ouster/imu", 100], ["/dlio/odom_node/odom", 100], ["/mtx/odom", 100], ["/local_costmap/costmap", 2],
       ["/mtx/velocity_filter/status", 20], ["/diagnostics", 2]];
-    const topicStats = (/* topic */) => null;
+    const topicStats = (t) => { const r = cavs.topicRates?.rates[t]; return r && { hz: r.hz, lastMsgS: r.last_msg_s, delayS: r.stamp_delay_s }; };
+    const notViewed = (t) => !!cavs.topicRates?.not_subscribed?.includes(t);
     function renderRates() {
       const noMsg = getSetting("faultNoMessageMs"), delay = getSetting("faultDelayMs"), pct = getSetting("faultRatePct");
       set("lgPct", String(pct)); set("lgDelay", String(delay)); set("lgNone", String(noMsg));
+      set("ratesNote", cavs.topicRates
+        ? `Measured by the bridge over the last ${cavs.topicRates.window_s} s of bag time (calculated, not recorded). A camera is measured while it is selected.`
+        : "Waiting for the bridge's topic rates.");
       $("rates").innerHTML = TOPIC_ROWS.map(([topic, exp]) => {
-        const st = topicStats(topic);
-        const crit = st?.lastMsgS != null && st.lastMsgS * 1000 > noMsg;
-        const warn = !crit && st && ((st.hz != null && st.hz < exp * pct / 100) || (st.delayS != null && st.delayS * 1000 > delay));
-        const cell = (v, text, bad) => `<span class="mono${bad ? (crit ? " bad" : " warn") : ""}">${v == null ? "—" : text}</span>`;
-        return `<div class="tr ${crit ? "crit" : warn ? "warnrow" : ""}"><span class="mono" title="${escapeHtml(topic)}">${escapeHtml(topic)}</span>` +
-          `<span class="mono mute">${exp} Hz</span>${cell(st?.hz, num(st?.hz, 2, "Hz"), crit || warn)}` +
-          `${cell(st?.lastMsgS, secs(st?.lastMsgS), crit)}${cell(st?.delayS, secs(st?.delayS), st?.delayS * 1000 > delay)}</div>`;
+        const st = topicStats(topic), nv = !st && notViewed(topic);
+        const crit = !!st && st.lastMsgS * 1000 > noMsg;
+        const lowRate = !!st && st.hz < exp * pct / 100, slow = !!st && st.delayS != null && st.delayS * 1000 > delay;
+        const cell = (v, text, tone) => `<span class="mono ${tone}">${v == null ? "—" : text}</span>`;
+        const head = `<span class="mono" title="${escapeHtml(topic)}">${escapeHtml(topic)}</span><span class="mono mute">${exp} Hz</span>`;
+        const body = nv ? `<span class="mono mute" style="grid-column: span 3" title="Select this camera to measure it">not viewed</span>`
+          : cell(st?.hz, num(st?.hz, 2, "Hz"), crit ? "bad" : lowRate ? "warn" : "") +
+            cell(st?.lastMsgS, secs(st?.lastMsgS), crit ? "bad" : "") + cell(st?.delayS, secs(st?.delayS), slow ? "warn" : "");
+        return `<div class="tr ${crit ? "crit" : lowRate || slow ? "warnrow" : ""}">${head}${body}</div>`;
       }).join("");
     }
+    offs.push(cavs.onTopicRates(renderRates));
     offs.push(onSettingChange((key) => key.startsWith("fault") && renderRates()));
 
     // ------------------------------------------------------------ sensor health (recorded values, coloured by Settings thresholds)
