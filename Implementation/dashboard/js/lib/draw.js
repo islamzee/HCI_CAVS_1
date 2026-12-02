@@ -3,7 +3,7 @@
 //
 // World coordinates are metres in frame "odom" (x right, y up on screen).
 
-import { decodeGrid } from "../../../client/cavs-client.js";
+import { decodeGrid, yawFromQuaternion } from "../../../client/cavs-client.js";
 
 export const COLORS = {
   ink: "#1f2328", mute: "#5f6670", line: "#c9cdd2", bg: "#f3f4f6",
@@ -151,4 +151,57 @@ export function redrawer(fn, minMs = 33) {
       try { fn(); } catch (e) { console.error(e); }
     }, wait);
   };
+}
+
+// ------------------------------------------------------------------ vehicle marker (Home and Sensors occupancy grids)
+export const VEHICLE_MARKER_PX = [24, 15];   // length × width in pixels (not to scale; feedback 17 Nov 2026)
+export const VEHICLE_COLOR = COLORS.acc;     // one vehicle marker (shape + colour) on every map and legend
+
+/** Vehicle marker outline, front pointing up, centred on 0,0 (canvas pixels, y down). */
+function markerPath(L, B) {
+  return [[0, -L / 2], [B / 2, -L / 6], [B / 2, L / 2], [-B / 2, L / 2], [-B / 2, -L / 6]];
+}
+
+/** Draw the vehicle marker centred at (x, y) on screen; `angle` = clockwise turn from pointing up (radians). */
+export function drawVehicle(ctx, x, y, angle = 0) {
+  const [L, B] = VEHICLE_MARKER_PX;
+  ctx.save(); ctx.translate(x, y); ctx.rotate(angle);
+  ctx.beginPath();
+  markerPath(L, B).forEach(([px, py], i) => (i ? ctx.lineTo(px, py) : ctx.moveTo(px, py)));
+  ctx.closePath();
+  ctx.fillStyle = VEHICLE_COLOR; ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.5; ctx.lineJoin = "round";
+  ctx.fill(); ctx.stroke();
+  ctx.restore();
+}
+
+/** Vehicle marker as a small SVG for a legend (same shape as on the grid). */
+export function vehicleIcon(heightPx, gapPx) {
+  const [L, B] = VEHICLE_MARKER_PX, w = (heightPx * B / L).toFixed(1);
+  const pts = markerPath(L, B).map((p) => p.join(",")).join(" ");
+  return `<svg width="${w}" height="${heightPx}" viewBox="${-B / 2} ${-L / 2} ${B} ${L}" aria-hidden="true" ` +
+    `style="vertical-align:middle;margin:0 ${(gapPx ?? 19 - w).toFixed(1)}px 0 0"><polygon points="${pts}" fill="${VEHICLE_COLOR}"/></svg>`;
+}
+
+/**
+ * Vehicle centre, heading and size from the recorded footprint polygon (frame odom).
+ * Heading = direction of the footprint's longest side, pointed the way /mtx/odom faces.
+ */
+export function vehiclePose(fp, odom) {
+  if (!fp || fp.length < 3) return null;
+  const cx = fp.reduce((s, p) => s + p[0], 0) / fp.length, cy = fp.reduce((s, p) => s + p[1], 0) / fp.length;
+  let best = 0, yaw = 0;
+  fp.forEach((p, i) => {
+    const q = fp[(i + 1) % fp.length], len = Math.hypot(q[0] - p[0], q[1] - p[1]);
+    if (len > best) { best = len; yaw = Math.atan2(q[1] - p[1], q[0] - p[0]); }
+  });
+  if (odom) {
+    const o = yawFromQuaternion(odom.qz, odom.qw);
+    if (Math.cos(yaw - o) < 0) yaw += Math.PI;
+  }
+  let fMin = Infinity, fMax = -Infinity, lMin = Infinity, lMax = -Infinity;
+  for (const [x, y] of fp) {
+    const dx = x - cx, dy = y - cy, f = dx * Math.cos(yaw) + dy * Math.sin(yaw), l = -dx * Math.sin(yaw) + dy * Math.cos(yaw);
+    fMin = Math.min(fMin, f); fMax = Math.max(fMax, f); lMin = Math.min(lMin, l); lMax = Math.max(lMax, l);
+  }
+  return { cx, cy, yaw, length: fMax - fMin, width: lMax - lMin };
 }

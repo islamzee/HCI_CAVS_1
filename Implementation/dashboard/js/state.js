@@ -58,9 +58,10 @@ cavs.on("/rosout", (d) => {
 });
 let lastSafety = null;
 cavs.on("/mtx/velocity_filter/status", (d) => {
-  const key = d.ok + "|" + d.inhibit_reasons.join(",");
+  const reasons = [].concat(d.inhibit_reasons ?? []).join(",");
+  const key = d.ok + "|" + reasons;
   if (key !== lastSafety && !d.ok)
-    addEvent({ stamp: d.stamp, label: "SAFETY", tone: "acc", node: "velocity_filter", msg: `ok=false inhibit_reasons=${d.inhibit_reasons.join(",")}` });
+    addEvent({ stamp: d.stamp, label: "SAFETY", tone: "acc", node: "velocity_filter", msg: `ok=false inhibit_reasons=${reasons}` });
   lastSafety = key;
 });
 // e-stop / collision monitor: only live changes are events (the connect-time history just gives the current value)
@@ -73,6 +74,16 @@ cavs.on("/diagnostics", (d) => {
   for (const s of d.status) state.diagnostics[s.name] = { ...s, stamp: d.stamp };
 });
 cavs.on("/mtx/estop", (d) => (state.estop = d.data));
+
+/**
+ * E-stop from the recorded flags, one rule for the header pill and the Faults page: latched if /mtx/estop or
+ * /mtx/arbiter_status says so (estop flag or mode 2 ESTOP), clear if either has arrived without that, null if neither has.
+ */
+export function estopLatched() {
+  const arb = cavs.latest("/mtx/arbiter_status");
+  if (state.estop || arb?.estop || arb?.mode === 2) return true;
+  return state.estop != null || arb ? false : null;
+}
 cavs.on("/mtx/odom", (d) => (state.bagTime = d.stamp));
 cavs.onSettings((s) => (state.bag = s.bag || null));
 cavs.onRestart(() => {

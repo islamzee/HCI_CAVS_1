@@ -1,13 +1,15 @@
 // Faults page (Figma "Faults", simplified list). Owner: Caleb.
 // Lists what is wrong right now, from recorded values only (C-021): e-stop, safety filter, data ages and
 // timestamp delay recorded by the safety filter, /diagnostics levels, collision monitor and Ouster telemetry.
+// Also topic rates measured by the bridge (lib/rates.js, calculated, not recorded), same rule as the Sensors table.
 // Thresholds come from the Fault settings on the Settings page; they only decide when a recorded value is
 // listed and its colour. Below: fault history (start/clear of each fault, plus /rosout WARN and above).
 // Tracking runs from app start, so "Since" and the history stay right while you are on other pages.
 
-import { cavs, state, onEvents } from "../state.js";
+import { cavs, state, onEvents, estopLatched } from "../state.js";
 import { getSetting, onSettingChange } from "../settings.js";
-import { clock, ms, num, escapeHtml, componentName, safetyReasons, DIAG_LEVEL, COLLISION_ACTION, ROSOUT_LEVEL, rosoutTone } from "../lib/format.js";
+import { TOPIC_ROWS, rateCheck } from "../lib/rates.js";
+import { clock, ms, num, escapeHtml, componentName, problemText, safetyReasons, DIAG_LEVEL, ARBITER_MODE, COLLISION_ACTION } from "../lib/format.js";
 
 const CRIT = { level: "CRITICAL", tone: "bad" };
 const WARN = { level: "WARNING", tone: "warn" };
@@ -23,8 +25,10 @@ let clearedAfter = null;        // bag time of the last "Clear" on this page (hi
 const listeners = new Set();
 const notify = () => listeners.forEach((fn) => fn());
 
-/** Active faults, worst (CRITICAL) first. Used by the header alert in app.js. */
-export const getActiveFaults = () => [...active.values()].sort((a, b) => (a.tone === "bad" ? 0 : 1) - (b.tone === "bad" ? 0 : 1));
+/** Active faults, worst (CRITICAL) first; the "System check" summary (mtx_nav2/web_ui) last within its level, since
+ *  it repeats the others. Used by the header alert in app.js (`alert` is its wording, when set). */
+const rank = (f) => (f.tone === "bad" ? 0 : 2) + (f.key === "diag:mtx_nav2/web_ui" ? 1 : 0);
+export const getActiveFaults = () => [...active.values()].sort((a, b) => rank(a) - rank(b));
 /** Call fn whenever the active faults or history change. Returns an unsubscribe function. */
 export const onFaultsChange = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
 
@@ -35,10 +39,13 @@ function current() {
   const out = [];
   const add = (key, sev, source, what, value, limit, stamp) => out.push({ key, ...sev, source, what, value, limit, stamp: when(stamp) });
 
-  // e-stop latched
-  const es = cavs.latest("/mtx/estop"), arb = cavs.latest("/mtx/arbiter_status");
-  if (es?.data) add("estop", CRIT, "/mtx/estop", "E-stop latched", "data=true", "data=false");
-  else if (arb && (arb.mode === 2 || arb.estop)) add("estop", CRIT, "/mtx/arbiter_status", "E-stop latched", `mode=${arb.mode} (ESTOP)`, "not ESTOP", arb.stamp);
+  // e-stop latched (same rule as the header pill: state.js estopLatched)
+  if (estopLatched()) {
+    const arb = cavs.latest("/mtx/arbiter_status");
+    if (state.estop) add("estop", CRIT, "/mtx/estop", "E-stop latched", "data=true", "data=false");
+    else add("estop", CRIT, "/mtx/arbiter_status", "E-stop latched",
+      `estop=${arb.estop} · mode=${arb.mode} (${ARBITER_MODE[arb.mode] ?? "?"})`, "estop=false, not ESTOP", arb.stamp);
+  }
 
   // safety filter: recorded data ages, timestamp delay and ok flag
   const vf = cavs.latest("/mtx/velocity_filter/status");
@@ -61,12 +68,22 @@ function current() {
     if (!(s.level > 0)) continue;
     add("diag:" + s.name, s.level >= 2 ? CRIT : WARN, "/diagnostics", componentName(s.name),
         `${DIAG_LEVEL[s.level] || s.level} · ${s.message || "(no message)"}`, "OK", s.stamp);
+    out.at(-1).alert = `${componentName(s.name)}: ${problemText({ ...s, message: s.message || "" })}`;   // header wording
   }
 
   // collision monitor acting (1 stop, 2 slowdown, 3 approach, 4 limit)
   const cm = cavs.latest("/mtx/nav/collision_monitor_state");
   if (cm && cm.action_type) add("collision", cm.action_type === 1 ? CRIT : WARN, "/mtx/nav/collision_monitor_state", "Collision monitor",
     `action_type=${cm.action_type} (${COLLISION_ACTION[cm.action_type] ?? "?"})${cm.polygon_name ? " · " + cm.polygon_name : ""}`, "0 (none)", cm.stamp);
+
+  // topic rates measured by the bridge (lib/rates.js, same rule and colours as the Sensors table)
+  for (const [topic, exp] of TOPIC_ROWS) {
+    const { st, neverArrived, crit, lowRate, slow, redMs } = rateCheck(topic, exp);
+    const fault = (key, sev, what, value, limit) => { add(key + topic, sev, topic, what, value, limit); out.at(-1).alert = `${topic}: ${what.toLowerCase()}`; };
+    if (crit) fault("rate:", CRIT, "No message", neverArrived ? "no message received" : `last message ${secs(st.lastMsgS)} ago`, `≤ ${Math.round(redMs)} ms`);
+    else if (lowRate) fault("rate:", WARN, "Low message rate", `${num(st.hz, 2, "Hz")} (expected ${exp} Hz)`, `≥ ${getSetting("faultRatePct")} %`);
+    if (slow) fault("stamp:", WARN, "Timestamp delay", `stamp delay ${secs(st.delayS)}`, `≤ ${getSetting("faultDelayMs")} ms`);
+  }
 
   // Ouster LiDAR telemetry
   const ot = cavs.latest("/ouster/telemetry");
@@ -101,6 +118,7 @@ function evaluate() {
 
 for (const t of ["/mtx/estop", "/mtx/arbiter_status", "/mtx/velocity_filter/status", "/diagnostics",
                  "/mtx/nav/collision_monitor_state", "/ouster/telemetry"]) cavs.on(t, evaluate);
+cavs.onTopicRates(evaluate);                               // once a second
 onSettingChange((key) => key.startsWith("fault") && evaluate());
 onEvents(notify);                                          // /rosout lines come from the shared event log
 cavs.onRestart(() => { active.clear(); history = []; clearedAfter = null; notify(); });
@@ -161,8 +179,9 @@ export default {
         `<span class="mono" title="${escapeHtml(f.value)}">${escapeHtml(f.value)}</span><span class="mono mute">${escapeHtml(f.limit)}</span></div>`).join("")
         : `<div class="empty">${cavs.status === "open" ? "No active faults in the recorded data." : "Not connected to the bag bridge."}</div>`;
       $("limits").textContent = `Limits from Settings: no message over ${getSetting("faultNoMessageMs")} ms is CRITICAL · ` +
-        `timestamp delay over ${getSetting("faultDelayMs")} ms is a WARNING · safety filter holding: ${getSetting("faultSafetyFalse") ? "shown" : "hidden"}. ` +
-        `The message-rate check needs rates from the bridge (not in the stream yet).`;
+        `timestamp delay over ${getSetting("faultDelayMs")} ms is a WARNING · message rate under ${getSetting("faultRatePct")} % of expected is a WARNING · ` +
+        `safety filter holding: ${getSetting("faultSafetyFalse") ? "shown" : "hidden"}. ` +
+        `Message rates are measured by the bridge (calculated, not recorded); a camera is only measured while it is selected.`;
     }
 
     function renderHistory() {

@@ -6,53 +6,15 @@
 // Measured rate, last message and stamp delay come from the bridge's topic_rates message (cavs.onTopicRates; measured
 // in bag time, not recorded). See "Topic rates" in Frontend_Data_Guide_v2.md.
 
-import { cameraSrc, yawFromQuaternion } from "../../../client/cavs-client.js";
-import { num, ms, escapeHtml } from "../lib/format.js";
+import { cameraSrc } from "../../../client/cavs-client.js";
+import { num, ms, escapeHtml, safetyReasons } from "../lib/format.js";
+import { getSetting, onSettingChange, gridFactor } from "../settings.js";
+import { COLORS, gridCanvas, occupancyRGB, fitCanvas, scaleBar, redrawer, distanceRings,
+  drawVehicle, vehicleIcon, vehiclePose } from "../lib/draw.js";
+import { TOPIC_ROWS, rateCheck } from "../lib/rates.js";
 
 /** Recorded seconds shown in ms under 1 s, otherwise in s (unit change only). */
 const secs = (v) => (v != null && v >= 1 ? num(v, 2, "s") : ms(v));
-import { getSetting, onSettingChange, gridFactor } from "../settings.js";
-import { COLORS, gridCanvas, occupancyRGB, fitCanvas, scaleBar, redrawer, distanceRings } from "../lib/draw.js";
-
-// ---------------------------------------------------------------- vehicle marker (same as js/pages/home.js)
-// Copied from home.js so both occupancy grids look the same. If these move to lib/draw.js, import them instead.
-const VEHICLE_MARKER_PX = [24, 15];
-function markerPath(L, B) {
-  return [[0, -L / 2], [B / 2, -L / 6], [B / 2, L / 2], [-B / 2, L / 2], [-B / 2, -L / 6]];
-}
-function drawVehicle(ctx, x, y) {
-  const [L, B] = VEHICLE_MARKER_PX;
-  ctx.save(); ctx.translate(x, y);
-  ctx.beginPath();
-  markerPath(L, B).forEach(([px, py], i) => (i ? ctx.lineTo(px, py) : ctx.moveTo(px, py)));
-  ctx.closePath();
-  ctx.fillStyle = COLORS.acc; ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.5; ctx.lineJoin = "round";
-  ctx.fill(); ctx.stroke();
-  ctx.restore();
-}
-function vehicleIcon(heightPx) {
-  const [L, B] = VEHICLE_MARKER_PX, w = (heightPx * B / L).toFixed(1);
-  const pts = markerPath(L, B).map((p) => p.join(",")).join(" ");
-  return `<svg width="${w}" height="${heightPx}" viewBox="${-B / 2} ${-L / 2} ${B} ${L}" aria-hidden="true" ` +
-    `style="vertical-align:middle;margin-right:7px"><polygon points="${pts}" fill="${COLORS.acc}"/></svg>`;
-}
-/** Vehicle centre, heading and size from the recorded footprint (same method as home.js). */
-function vehiclePose(fp, odom) {
-  if (!fp || fp.length < 3) return null;
-  const cx = fp.reduce((s, p) => s + p[0], 0) / fp.length, cy = fp.reduce((s, p) => s + p[1], 0) / fp.length;
-  let best = 0, yaw = 0;
-  fp.forEach((p, i) => {
-    const q = fp[(i + 1) % fp.length], len = Math.hypot(q[0] - p[0], q[1] - p[1]);
-    if (len > best) { best = len; yaw = Math.atan2(q[1] - p[1], q[0] - p[0]); }
-  });
-  if (odom && Math.cos(yaw - yawFromQuaternion(odom.qz, odom.qw)) < 0) yaw += Math.PI;
-  let fMin = Infinity, fMax = -Infinity, lMin = Infinity, lMax = -Infinity;
-  for (const [x, y] of fp) {
-    const dx = x - cx, dy = y - cy, f = dx * Math.cos(yaw) + dy * Math.sin(yaw), l = -dx * Math.sin(yaw) + dy * Math.cos(yaw);
-    fMin = Math.min(fMin, f); fMax = Math.max(fMax, f); lMin = Math.min(lMin, l); lMax = Math.max(lMax, l);
-  }
-  return { cx, cy, yaw, length: fMax - fMin, width: lMax - lMin };
-}
 
 // ---------------------------------------------------------------- recorded value wording
 const THERMAL = { 0: "Normal", 1: "Shutdown imminent" };
@@ -100,7 +62,7 @@ const TEMPLATE = `
         <div><i style="background:${COLORS.bad}"></i>Occupied</div>
         <div><i style="background:#fafaf8;border:1px solid ${COLORS.line}"></i>Free</div>
         <div><i style="background:rgb(${COLORS.unknown});border:1px solid ${COLORS.line}"></i>Unknown</div>
-        <div>${vehicleIcon(15)}Vehicle<div class="mute" style="font-size:12px;padding-left:16px">not to scale</div></div>
+        <div>${vehicleIcon(15)}Vehicle<div class="mute" style="font-size:12px;padding-left:19px">not to scale</div></div>
         <div class="meta" id="gridMeta">waiting for<br>/local_costmap/<wbr>voxel_layer</div>
       </div>
     </div>
@@ -179,14 +141,8 @@ export default {
     }
 
     // ------------------------------------------------------------ topic rates (Checkpoint 2 sketch, right side)
-    // Expected rates are the recorded rates from the sketch. Measured rate, last message and stamp delay are measured by
-    // the bridge (topic_rates, once a second). An entry is null until the topic's first message; cameras nobody is
-    // viewing are null and listed in not_subscribed, shown as "not viewed" (not red).
-    const TOPIC_ROWS = [["/cam_0/image_raw", 19], ["/cam_1/image_raw", 19], ["/cam_2/image_raw", 19], ["/ouster/points", 10],
-      ["/ouster/imu", 100], ["/dlio/odom_node/odom", 100], ["/mtx/odom", 100], ["/local_costmap/costmap", 2],
-      ["/mtx/velocity_filter/status", 20], ["/diagnostics", 2]];
-    const topicStats = (t) => { const r = cavs.topicRates?.rates[t]; return r && { hz: r.hz, lastMsgS: r.last_msg_s, delayS: r.stamp_delay_s }; };
-    const notViewed = (t) => !!cavs.topicRates?.not_subscribed?.includes(t);
+    // Rows, thresholds and colours come from lib/rates.js (same rule as the Faults page and the header alert).
+    // Cameras nobody is viewing are shown as "not viewed" (not red); a topic that never sent a message is red.
     function renderRates() {
       const noMsg = getSetting("faultNoMessageMs"), delay = getSetting("faultDelayMs"), pct = getSetting("faultRatePct");
       set("lgPct", String(pct)); set("lgDelay", String(delay)); set("lgNone", String(noMsg));
@@ -194,13 +150,11 @@ export default {
         ? `Measured by the bridge over the last ${cavs.topicRates.window_s} s of bag time (calculated, not recorded). A camera is measured while it is selected.`
         : "Waiting for the bridge's topic rates.");
       $("rates").innerHTML = TOPIC_ROWS.map(([topic, exp]) => {
-        const st = topicStats(topic), nv = !st && notViewed(topic);
-        const redMs = Math.max(noMsg, 3000 / exp);
-	const crit = !!st && st.lastMsgS * 1000 > redMs;
-        const lowRate = !!st && st.hz < exp * pct / 100, slow = !!st && st.delayS != null && st.delayS * 1000 > delay;
+        const { st, notViewed, neverArrived, crit, lowRate, slow } = rateCheck(topic, exp);
         const cell = (v, text, tone) => `<span class="mono ${tone}">${v == null ? "—" : text}</span>`;
         const head = `<span class="mono" title="${escapeHtml(topic)}">${escapeHtml(topic)}</span><span class="mono mute">${exp} Hz</span>`;
-        const body = nv ? `<span class="mono mute" style="grid-column: span 3" title="Select this camera to measure it">not viewed</span>`
+        const body = notViewed ? `<span class="mono mute" style="grid-column: span 3" title="Select this camera to measure it">not viewed</span>`
+          : neverArrived ? `<span class="mono bad" style="grid-column: span 3">no message received</span>`
           : cell(st?.hz, num(st?.hz, 2, "Hz"), crit ? "bad" : lowRate ? "warn" : "") +
             cell(st?.lastMsgS, secs(st?.lastMsgS), crit ? "bad" : "") + cell(st?.delayS, secs(st?.delayS), slow ? "warn" : "");
         return `<div class="tr ${crit ? "crit" : lowRate || slow ? "warnrow" : ""}">${head}${body}</div>`;
@@ -219,7 +173,7 @@ export default {
       const d = cavs.latest("/mtx/velocity_filter/status");
       if (d) {
         $("sOk").innerHTML = `<span class="dot ${d.ok ? "ok" : "warn"}"></span>` +
-          escapeHtml(d.ok ? "ok" : "holding: " + (d.inhibit_reasons.join(", ") || "—"));
+          escapeHtml(d.ok ? "ok" : "holding: " + (safetyReasons(d.inhibit_reasons) || "no reason recorded"));
         age("aLidar", d.lidar_age_s); age("aOdom", d.odom_age_s); age("aCmd", d.cmd_age_s); age("aTf", d.tf_age_s);
         const off = d.clock_offset_s;
         set("aOffset", secs(off), "mono" + (off != null && off * 1000 > getSetting("faultDelayMs") ? " warn" : ""));

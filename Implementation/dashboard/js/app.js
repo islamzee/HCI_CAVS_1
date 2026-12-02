@@ -3,8 +3,8 @@
 // Each page is a module in js/pages/ exporting  { title, mount(root, ctx) }  where mount returns a cleanup
 // function. ctx = { cavs, state }. See dashboard/README.md.
 
-import { cavs, state } from "./state.js";
-import { clock, dateLabel, componentName, problemText, safetyReasons } from "./lib/format.js";
+import { cavs, state, estopLatched } from "./state.js";
+import { clock, dateLabel } from "./lib/format.js";
 import home from "./pages/home.js";
 import map from "./pages/map.js";
 import sensors from "./pages/sensors.js";
@@ -68,7 +68,7 @@ function headerTick() {
   if (nav2) setStatus($("hNav2"), nav2.level === 0 ? "Active" : ["OK", "WARN", "ERROR", "STALE"][nav2.level] || "?", nav2.level === 0 ? "ok" : nav2.level === 1 ? "warn" : "bad");
   const bridge = state.diagnostics["mtx_nav2/drive_bridge"];
   if (bridge) setStatus($("hBridge"), bridge.message.split(" ")[0] || "—", bridge.level === 0 ? "ok" : bridge.level === 1 ? "warn" : "bad");
-  const estop = state.estop ?? cavs.latest("/mtx/arbiter_status")?.estop;
+  const estop = estopLatched();
   if (estop != null) setStatus($("hEstop"), estop ? "Latched" : "Clear", estop ? "bad" : "ok");
   $("clock").textContent = clock(state.bagTime);
   $("date").textContent = dateLabel(state.bagTime);
@@ -82,9 +82,10 @@ function updateAlert() {
   const el = $("alert");
   const show = (text, tone, all = text) => { el.textContent = text; el.className = "alert " + tone; el.title = all; };
   if (cavs.status !== "open") return show("○ Not connected to the bag bridge", "");
-  // active alerts, worst first; worded for the operator (recorded flags only, nothing calculated)
-  // same list as the Faults page (e-stop, safety filter, diagnostics, data ages, timestamp delay, collision monitor, LiDAR)
-  const alerts = getActiveFaults().map((f) => ({ text: f.what, tone: f.tone }));
+  // active alerts, worst first; worded for the operator
+  // same list as the Faults page (e-stop, safety filter, diagnostics, data ages, timestamp delay, collision monitor, LiDAR,
+  // and topic rates, which the bridge measures rather than the bag recording them)
+  const alerts = getActiveFaults().map((f) => ({ text: f.alert ?? f.what, tone: f.tone }));
   if (!alerts.length) return show("◇ No Active Alerts", "");
   const more = alerts.length > 1 ? `  (+${alerts.length - 1} more)` : "";
   show(`⚠ ${alerts[0].text}${more}`, alerts[0].tone, alerts.map((a) => a.text).join("\n"));   // hover: every active alert

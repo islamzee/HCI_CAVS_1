@@ -2,67 +2,16 @@
 // Six panels: drive status, camera, navigation/costmap, systems health, LiDAR occupancy grid, event log.
 // Shows recorded values only (C-021).
 
-import { cameraSrc, yawFromQuaternion } from "../../../client/cavs-client.js";
+import { cameraSrc } from "../../../client/cavs-client.js";
 import { clock, num, ms, escapeHtml, diagTone } from "../lib/format.js";
 import { onEvents, clearEvents } from "../state.js";
 import { getSetting, onSettingChange, gridFactor } from "../settings.js";
-import { COLORS, gridCanvas, occupancyRGB, fitView, bounds, fitCanvas, polyline, scaleBar, redrawer, distanceRings } from "../lib/draw.js";
+import { COLORS, gridCanvas, occupancyRGB, fitView, bounds, fitCanvas, polyline, scaleBar, redrawer, distanceRings,
+  drawVehicle, vehicleIcon, vehiclePose } from "../lib/draw.js";
 
 const RING_STEP_M = 10;      // distance rings around the vehicle in the navigation view
 const RING_MIN_PX = 14;      // closer than this on screen: rings every 5 × RING_STEP_M instead
 const NAV_MIN_SPAN_M = 30;  // navigation view is at least this wide, so the vehicle stays small before a plan or path arrives
-const VEHICLE_MARKER_PX = [24, 15];   // occupancy grid vehicle marker, length × width in pixels (not to scale; feedback 17 Nov 2026)
-
-/** Vehicle marker outline, front pointing up, centred on 0,0 (canvas pixels, y down). */
-function markerPath(L, B) {
-  return [[0, -L / 2], [B / 2, -L / 6], [B / 2, L / 2], [-B / 2, L / 2], [-B / 2, -L / 6]];
-}
-
-const VEHICLE_COLOR = COLORS.acc;   // one vehicle marker (shape + colour) on every map and legend
-
-/** Draw the vehicle marker centred at (x, y) on screen; `angle` = clockwise turn from pointing up (radians). */
-function drawVehicle(ctx, x, y, angle = 0) {
-  const [L, B] = VEHICLE_MARKER_PX;
-  ctx.save(); ctx.translate(x, y); ctx.rotate(angle);
-  ctx.beginPath();
-  markerPath(L, B).forEach(([px, py], i) => (i ? ctx.lineTo(px, py) : ctx.moveTo(px, py)));
-  ctx.closePath();
-  ctx.fillStyle = VEHICLE_COLOR; ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.5; ctx.lineJoin = "round";
-  ctx.fill(); ctx.stroke();
-  ctx.restore();
-}
-
-/** Vehicle marker as a small SVG for the legend (same shape as on the grid). */
-function vehicleIcon(heightPx, gapPx) {
-  const [L, B] = VEHICLE_MARKER_PX, w = (heightPx * B / L).toFixed(1);
-  const pts = markerPath(L, B).map((p) => p.join(",")).join(" ");
-  return `<svg width="${w}" height="${heightPx}" viewBox="${-B / 2} ${-L / 2} ${B} ${L}" aria-hidden="true" ` +
-    `style="vertical-align:middle;margin:0 ${(gapPx ?? 19 - w).toFixed(1)}px 0 0"><polygon points="${pts}" fill="${VEHICLE_COLOR}"/></svg>`;
-}
-
-/**
- * Vehicle centre, heading and size from the recorded footprint polygon (frame odom).
- * Heading = direction of the footprint's longest side, pointed the way /mtx/odom faces.
- */
-function vehiclePose(fp, odom) {
-  if (!fp || fp.length < 3) return null;
-  const cx = fp.reduce((s, p) => s + p[0], 0) / fp.length, cy = fp.reduce((s, p) => s + p[1], 0) / fp.length;
-  let best = 0, yaw = 0;
-  fp.forEach((p, i) => {
-    const q = fp[(i + 1) % fp.length], len = Math.hypot(q[0] - p[0], q[1] - p[1]);
-    if (len > best) { best = len; yaw = Math.atan2(q[1] - p[1], q[0] - p[0]); }
-  });
-  if (odom) {
-    const o = yawFromQuaternion(odom.qz, odom.qw);
-    if (Math.cos(yaw - o) < 0) yaw += Math.PI;
-  }
-  let fMin = Infinity, fMax = -Infinity, lMin = Infinity, lMax = -Infinity;
-  for (const [x, y] of fp) {
-    const dx = x - cx, dy = y - cy, f = dx * Math.cos(yaw) + dy * Math.sin(yaw), l = -dx * Math.sin(yaw) + dy * Math.cos(yaw);
-    fMin = Math.min(fMin, f); fMax = Math.max(fMax, f); lMin = Math.min(lMin, l); lMax = Math.max(lMax, l);
-  }
-  return { cx, cy, yaw, length: fMax - fMin, width: lMax - lMin };
-}
 
 const TEMPLATE = `
 <div class="home">
