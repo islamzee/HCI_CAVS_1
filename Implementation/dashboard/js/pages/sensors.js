@@ -21,21 +21,24 @@ const THERMAL = { 0: "Normal", 1: "Shutdown imminent" };
 const shotText = (v) => (v === 0 ? "Normal" : v === 1 ? "Limiting imminent" : `Reduction step ${v}`);
 
 const CSS = `
-.sensors { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) clamp(440px, 34%, 560px); gap: 14px; }
-.sensors .side { display: flex; flex-direction: column; gap: 14px; min-height: 0; overflow-y: auto; }
+.sensors { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) clamp(440px, 36%, 580px); gap: 14px; }
+.sensors .side { display: flex; flex-direction: column; gap: 12px; min-height: 0; overflow-y: auto; }
 .sensors .side .panel { flex: none; }
-.sensors .kv { padding: 8px 4px; }
+.sensors .health { display: grid; grid-template-columns: 1fr 1fr; column-gap: 22px; }
+.sensors .health .wide { grid-column: span 2; }
+.sensors .kv { padding: 7px 4px; font-size: 14px; }
 .sensors .kv b.warn, .sensors .kv b.bad { font-weight: 700; }
 .sensors .rates { flex: none; }
-.sensors .tr { display: grid; grid-template-columns: minmax(0, 1fr) 70px 66px 62px 54px; gap: 6px; align-items: center; font-size: 12.5px;
-               padding: 8px 6px; border-bottom: 1.5px solid var(--rule); border-left: 4px solid transparent; }
+.sensors .tr { display: grid; grid-template-columns: minmax(0, 1fr) 66px 72px 62px 58px; gap: 6px; align-items: center; font-size: 12.5px;
+               padding: 5px 6px; border-bottom: 1.5px solid var(--rule); border-left: 4px solid transparent; }
 .sensors .tr.head { font-size: 11.5px; font-weight: 700; color: var(--mute); text-transform: uppercase; letter-spacing: .03em; padding-top: 2px; }
 .sensors .tr > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sensors .tr > span:first-child { white-space: normal; overflow-wrap: anywhere; }
 .sensors .tr.crit { background: var(--bad-bg); border-left-color: var(--bad); }
 .sensors .tr.warnrow { background: var(--warn-bg); border-left-color: var(--warn); }
-.sensors .legend { font-size: 12px; color: var(--mute); margin: 8px 4px 0; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
-.sensors .src { font: 500 12px var(--mono); color: var(--mute); margin: 8px 4px 0; overflow-wrap: anywhere; }
+.sensors .legend { font-size: 12px; color: var(--mute); margin: 6px 4px 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.sensors .note { font-size: 12px; color: var(--mute); margin: 4px 4px 0; }
+.sensors .src { font: 500 12px var(--mono); color: var(--mute); margin: 6px 4px 0; overflow-wrap: anywhere; }
 .sensors .gridwrap { flex: 1; min-height: 0; display: flex; gap: 18px; align-items: stretch; }
 .sensors .gridwrap[hidden], .sensors .camimg[hidden] { display: none; }
 .sensors .gridbox { position: relative; flex: 1; min-width: 0; }
@@ -73,18 +76,20 @@ const TEMPLATE = `
       <div class="tr head"><span>Topic</span><span>Expected</span><span>Measured</span><span>Last msg</span><span>Delay</span></div>
       <div id="rates"></div>
       <div class="legend"><span><b class="warn">●</b> Amber: under <span id="lgPct"></span> % of expected or stamp delay over <span id="lgDelay"></span> ms</span><span><b class="bad">●</b> Red: no message for <span id="lgNone"></span> ms (or 3 missed messages, if longer)</span></div>
-      <div class="src" id="ratesNote"></div>
+      <div class="note" id="ratesNote"></div>
     </section>
 
     <section class="panel"><h3><span>SENSOR HEALTH</span></h3>
-      <div class="kv"><span>Safety filter</span><b id="sOk">—</b></div>
-      <div class="kv"><span>LiDAR age</span><b class="mono" id="aLidar">—</b></div>
-      <div class="kv"><span>Odometry age</span><b class="mono" id="aOdom">—</b></div>
-      <div class="kv"><span>Command age</span><b class="mono" id="aCmd">—</b></div>
-      <div class="kv"><span>TF age</span><b class="mono" id="aTf">—</b></div>
-      <div class="kv"><span>Timestamp delay</span><b class="mono" id="aOffset">—</b></div>
-      <div class="kv"><span>LiDAR thermal</span><b id="oThermal">—</b></div>
-      <div class="kv"><span>LiDAR shot limiting</span><b id="oShot">—</b></div>
+      <div class="health">
+        <div class="kv wide"><span>Safety filter</span><b id="sOk">—</b></div>
+        <div class="kv"><span>LiDAR age</span><b class="mono" id="aLidar">—</b></div>
+        <div class="kv"><span>Odometry age</span><b class="mono" id="aOdom">—</b></div>
+        <div class="kv"><span>Command age</span><b class="mono" id="aCmd">—</b></div>
+        <div class="kv"><span>TF age</span><b class="mono" id="aTf">—</b></div>
+        <div class="kv wide"><span>Timestamp delay</span><b class="mono" id="aOffset">—</b></div>
+        <div class="kv"><span>LiDAR thermal</span><b id="oThermal">—</b></div>
+        <div class="kv"><span>LiDAR shot limit</span><b id="oShot">—</b></div>
+      </div>
       <div class="src">/mtx/velocity_filter/status · /ouster/telemetry</div>
     </section>
   </div>
@@ -147,7 +152,7 @@ export default {
       const noMsg = getSetting("faultNoMessageMs"), delay = getSetting("faultDelayMs"), pct = getSetting("faultRatePct");
       set("lgPct", String(pct)); set("lgDelay", String(delay)); set("lgNone", String(noMsg));
       set("ratesNote", cavs.topicRates
-        ? `Measured by the bridge over the last ${cavs.topicRates.window_s} s of bag time (calculated, not recorded). A camera is measured while it is selected.`
+        ? `Measured by the bridge over the last ${cavs.topicRates.window_s} s of bag time (calculated, not recorded).`
         : "Waiting for the bridge's topic rates.");
       $("rates").innerHTML = TOPIC_ROWS.map(([topic, exp]) => {
         const { st, notViewed, neverArrived, crit, lowRate, slow } = rateCheck(topic, exp);

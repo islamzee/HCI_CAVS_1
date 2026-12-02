@@ -80,7 +80,10 @@ onFaultsChange(updateAlert);
 // ---------------------------------------------------------------- alert summary (recorded flags only)
 function updateAlert() {
   const el = $("alert");
-  const show = (text, tone, all = text) => { el.textContent = text; el.className = "alert " + tone; el.title = all; };
+  const show = (text, tone, all = text, link = false) => {
+    el.textContent = text; el.className = "alert " + tone + (link ? " link" : ""); el.title = all;
+    if (link) { el.setAttribute("role", "link"); el.tabIndex = 0; } else { el.removeAttribute("role"); el.removeAttribute("tabindex"); }
+  };
   if (cavs.status !== "open") return show("○ Not connected to the bag bridge", "");
   // active alerts, worst first; worded for the operator
   // same list as the Faults page (e-stop, safety filter, diagnostics, data ages, timestamp delay, collision monitor, LiDAR,
@@ -88,5 +91,11 @@ function updateAlert() {
   const alerts = getActiveFaults().map((f) => ({ text: f.alert ?? f.what, tone: f.tone }));
   if (!alerts.length) return show("◇ No Active Alerts", "");
   const more = alerts.length > 1 ? `  (+${alerts.length - 1} more)` : "";
-  show(`⚠ ${alerts[0].text}${more}`, alerts[0].tone, alerts.map((a) => a.text).join("\n"));   // hover: every active alert
+  show(`⚠ ${alerts[0].text}${more}`, alerts[0].tone,
+    alerts.map((a) => a.text).join("\n") + "\n\nClick to open Faults", true);   // hover: every active alert
 }
+
+// clicking the alert (when there is one) opens the Faults page
+const openFaults = () => { if ($("alert").classList.contains("link")) location.hash = "#/faults"; };
+$("alert").addEventListener("click", openFaults);
+$("alert").addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openFaults(); } });

@@ -147,7 +147,7 @@ const TEMPLATE = () => `
       ${group("Camera", "", "camera")}
       </div>
       <div>
-      ${group("Occupancy grid", "", "grid", "", { gridCellM: { below: `Recorded: <b id="stGridRes">${DASH}</b> m per cell (/local_costmap/voxel_layer)` } })}
+      ${group("Occupancy grid", "", "grid", "", { gridCellM: { below: `Recorded: <b id="stGridRes">${DASH}</b> m per cell` } })}
       ${group("Other", "", undefined)}
       </div>
     </div>
