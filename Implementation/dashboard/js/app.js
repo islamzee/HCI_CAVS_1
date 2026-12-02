@@ -9,7 +9,7 @@ import home from "./pages/home.js";
 import map from "./pages/map.js";
 import sensors from "./pages/sensors.js";
 import logs from "./pages/logs.js";
-import faults from "./pages/faults.js";
+import faults, { getActiveFaults, onFaultsChange } from "./pages/faults.js";
 import settings from "./pages/settings.js";
 import { mountEstop } from "./estop.js";
 import { getSetting, onSettingChange } from "./settings.js";
@@ -75,6 +75,7 @@ function headerTick() {
   updateAlert();
 }
 setInterval(headerTick, 250);
+onFaultsChange(updateAlert);
 
 // ---------------------------------------------------------------- alert summary (recorded flags only)
 function updateAlert() {
@@ -82,14 +83,8 @@ function updateAlert() {
   const show = (text, tone, all = text) => { el.textContent = text; el.className = "alert " + tone; el.title = all; };
   if (cavs.status !== "open") return show("○ Not connected to the bag bridge", "");
   // active alerts, worst first; worded for the operator (recorded flags only, nothing calculated)
-  const alerts = [];
-  const estop = state.estop ?? cavs.latest("/mtx/arbiter_status")?.estop;
-  if (estop) alerts.push({ text: "E-stop latched", tone: "bad" });
-  const sf = cavs.latest("/mtx/velocity_filter/status");
-  if (sf && !sf.ok) alerts.push({ text: `Safety filter holding: ${safetyReasons(sf.inhibit_reasons) || "inhibit"}`, tone: "warn" });
-  Object.values(state.diagnostics).filter((s) => s.level > 0)
-    .sort((a, b) => b.level - a.level || (a.name === "mtx_nav2/web_ui") - (b.name === "mtx_nav2/web_ui"))
-    .forEach((s) => alerts.push({ text: `${componentName(s.name)}: ${problemText(s)}`, tone: s.level >= 2 ? "bad" : "warn" }));
+  // same list as the Faults page (e-stop, safety filter, diagnostics, data ages, timestamp delay, collision monitor, LiDAR)
+  const alerts = getActiveFaults().map((f) => ({ text: f.what, tone: f.tone }));
   if (!alerts.length) return show("◇ No Active Alerts", "");
   const more = alerts.length > 1 ? `  (+${alerts.length - 1} more)` : "";
   show(`⚠ ${alerts[0].text}${more}`, alerts[0].tone, alerts.map((a) => a.text).join("\n"));   // hover: every active alert
