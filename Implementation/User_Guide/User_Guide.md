@@ -107,11 +107,11 @@ they use the small copy.
 
 ### 2.4 On the MTX (the vehicle's computer)
 
-The MTX has no internet, so the program is brought over on a USB drive. Step-by-step instructions, including which
+The MTX has no internet, so the program is brought over on a hard disk. Step-by-step instructions, including which
 file to copy for the MTX's processor type, are in [MTX_Setup/MTX_Setup_v2.md](../MTX_Setup/MTX_Setup_v2.md). In short:
 
-1. On a laptop with internet, save the program image to the USB drive (`podman pull` + `podman save`) and copy the
-   `Implementation` folder.
+1. Copy the ready-made `MTX_transfer` folder (program image for both processor types, the `Implementation` folder,
+   and Podman in case the MTX has none) to the hard disk.
 2. On the MTX, load the image (`podman load`), copy `pod.env.example` to `pod.env` and set `BAG_DIR` to the
    recording on the MTX.
 3. `./pod.sh up`, then open http://localhost:8765/dashboard/ on the MTX, or `http://<MTX address>:8765/dashboard/`

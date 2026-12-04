@@ -116,7 +116,7 @@ footer { color: var(--muted); font-size: 13px; }
   <header style="display:flex;flex-direction:column;gap:10px">
     <span class="eyebrow">CAVS-1 dashboard · deployment guide</span>
     <h1>Running the dashboard on the MTX</h1>
-    <p class="lead">The MTX computer has no internet, so everything travels on a USB drive. On the MTX, the dashboard replays a bag that is already stored there. The code stays the same; one settings file, <code>pod.env</code>, tells it which bag to play.</p>
+    <p class="lead">The MTX computer has no internet, so everything travels on a hard disk. On the MTX, the dashboard replays a bag that is already stored there. The code stays the same; one settings file, <code>pod.env</code>, tells it which bag to play.</p>
   </header>
 
   <section>
@@ -128,17 +128,17 @@ footer { color: var(--muted); font-size: 13px; }
   <!-- Diagram 1 -->
   <section>
     <h2>The journey</h2>
-    <div class="journey" role="img" aria-label="Laptop with internet, then USB drive, then the MTX computer, then a browser on the MTX network">
+    <div class="journey" role="img" aria-label="Laptop, then hard disk, then the MTX computer, then a browser on the MTX network">
       <div class="node laptop">
         <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M2 19h20"/></svg>
         <h3>Your laptop</h3>
-        <ul><li>Has internet</li><li>Downloads the image</li><li>Saves it to a file</li></ul>
+        <ul><li>Has the ready-made <code>MTX_transfer</code> folder</li></ul>
       </div>
       <div class="arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15M13 6l6 6-6 6"/></svg></div>
       <div class="node usb">
         <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="9" width="10" height="13" rx="1.5"/><path d="M9 9V3h6v6M11 5.5h0M13 5.5h0"/></svg>
-        <h3>USB drive</h3>
-        <ul><li><code>cavs-image-amd64.tar</code> or <code>-arm64</code></li><li><code>Implementation</code> folder</li><li>Podman packages, if needed</li></ul>
+        <h3>Hard disk</h3>
+        <ul><li><code>cavs-image-amd64.tar</code> and <code>-arm64</code></li><li><code>Implementation</code> folder</li><li>Podman packages, if needed</li></ul>
       </div>
       <div class="arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15M13 6l6 6-6 6"/></svg></div>
       <div class="node mtx">
@@ -220,57 +220,43 @@ footer { color: var(--muted); font-size: 13px; }
         <p>Ask whoever has access to run these two commands on the MTX:</p>
         <div class="cmd"><pre>podman --version   <span class="c"># needs 4 or newer</span>
 uname -m           <span class="c"># x86_64 = Intel/AMD, aarch64 = ARM</span></pre><button class="copy" type="button">Copy</button></div>
-        <div class="note warn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18h0"/></svg><span>Write down the <code>uname -m</code> answer. Step 2 depends on it.</span></div>
+        <div class="note warn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18h0"/></svg><span>Write down the <code>uname -m</code> answer. It decides which image file you load in step 4.</span></div>
       </div></div>
 
-      <div class="step laptop"><div class="num">2</div><div class="body">
-        <div class="head"><h3>Get the latest files</h3><span class="chip laptop">Laptop · internet</span></div>
-        <div class="note ok"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12l5 5L20 6"/></svg><span>Ready-made: everything for step 3 is in <code>MTX_transfer/</code> at the top of the repo on Zeenat's laptop, made 4 Dec 2026 from <code>main</code> (not in git). Copy that folder and skip to step 3.</span></div>
-        <p>To make it yourself (needed again after any change on <code>main</code>):</p>
-        <div class="cmd"><pre>git pull
-podman pull --platform linux/amd64 ghcr.io/islamzee/hci_cavs_1/cavs-bag-bridge:latest
-podman save -o cavs-image-amd64.tar ghcr.io/islamzee/hci_cavs_1/cavs-bag-bridge:latest
-git archive HEAD:Implementation --prefix=Implementation/ | tar -x -C &lt;usb&gt;</pre><button class="copy" type="button">Copy</button></div>
+      <div class="step usb"><div class="num">2</div><div class="body">
+        <div class="head"><h3>Copy to the hard disk</h3><span class="chip usb">Hard disk</span></div>
+        <p>Everything is ready-made in <code>MTX_transfer/</code> at the top of the repo on Zeenat's laptop (made 4 Dec 2026 from <code>main</code>, not in git). Copy all of it except <code>_Archive_20nov/</code>:</p>
         <ul>
-          <li>MTX said <code>x86_64</code>: keep <code>linux/amd64</code>.</li>
-          <li>MTX said <code>aarch64</code>: use <code>linux/arm64</code> and name the file <code>cavs-image-arm64.tar</code>.</li>
-          <li><code>git archive</code> copies the committed folder only, so no Mac <code>.DS_Store</code> files and no laptop <code>pod.env</code>.</li>
-        </ul>
-        <div class="note warn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18h0"/></svg><span>Don't skip <code>--platform</code>. A Mac is ARM and would otherwise save the wrong one. Both the image and the folder must be new: the image holds the bridge, the folder holds the dashboard pages.</span></div>
-      </div></div>
-
-      <div class="step usb"><div class="num">3</div><div class="body">
-        <div class="head"><h3>Copy to the USB drive</h3><span class="chip usb">USB drive</span></div>
-        <ul>
-          <li><code>cavs-image-amd64.tar</code> (Intel/AMD) or <code>cavs-image-arm64.tar</code> (ARM), about 1 GB each.</li>
+          <li><code>cavs-image-amd64.tar</code> (Intel/AMD) and <code>cavs-image-arm64.tar</code> (ARM), about 1 GB each. Bring both; step 1 decides which one you load.</li>
           <li>The <code>Implementation</code> folder. You don't need <code>Dataset</code>: the bag is already on the MTX.</li>
-          <li><code>podman-ubuntu24-amd64</code> folder: Podman for Ubuntu 24.04 on Intel/AMD, only if the MTX has no Podman (step 1).</li>
+          <li><code>podman-ubuntu24-amd64</code> folder: Podman for Ubuntu 24.04 on Intel/AMD, only used if the MTX has no Podman.</li>
           <li>This guide, <code>MTX_Setup_v2.html</code>. It opens without internet.</li>
         </ul>
+        <div class="note warn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18h0"/></svg><span>On the MTX, the hard disk usually shows up under <code>/media/&lt;user&gt;/&lt;disk name&gt;</code>; <code>ls /media/$USER</code> shows the name. Below it is written <code>/media/&lt;disk&gt;</code>.</span></div>
       </div></div>
 
-      <div class="step mtx"><div class="num">4</div><div class="body">
+      <div class="step mtx"><div class="num">3</div><div class="body">
         <div class="head"><h3>Install Podman (only if missing)</h3><span class="chip mtx">MTX</span></div>
         <p>Skip this if <code>podman --version</code> printed 4 or newer.</p>
-        <div class="cmd"><pre>cd /media/&lt;usb&gt;/podman-ubuntu24-amd64
+        <div class="cmd"><pre>cd /media/&lt;disk&gt;/podman-ubuntu24-amd64
 sudo apt install ./*.deb
 podman --version     <span class="c"># should print 4.9.3</span></pre><button class="copy" type="button">Copy</button></div>
         <div class="note warn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18h0"/></svg><span>These packages are for Ubuntu 24.04 on Intel/AMD only. On anything else, ask whoever manages the MTX to install Podman.</span></div>
       </div></div>
 
-      <div class="step mtx"><div class="num">5</div><div class="body">
+      <div class="step mtx"><div class="num">4</div><div class="body">
         <div class="head"><h3>Load and set up</h3><span class="chip mtx">MTX</span></div>
         <p><b>Set up before</b> (there is a <code>~/cavs</code> folder)? Replace it but keep its <code>pod.env</code>:</p>
         <div class="cmd"><pre>cd ~/cavs &amp;&amp; ./pod.sh down
 cp ~/cavs/pod.env ~/pod.env.saved
 rm -rf ~/cavs
-cp -r /media/&lt;usb&gt;/Implementation ~/cavs
+cp -r /media/&lt;disk&gt;/Implementation ~/cavs
 cp ~/pod.env.saved ~/cavs/pod.env
-podman load -i /media/&lt;usb&gt;/cavs-image-amd64.tar   <span class="c"># or cavs-image-arm64.tar on an ARM MTX</span>
+podman load -i /media/&lt;disk&gt;/cavs-image-amd64.tar   <span class="c"># or cavs-image-arm64.tar on an ARM MTX</span>
 cd ~/cavs</pre><button class="copy" type="button">Copy</button></div>
-        <p>Then go to step 6. <b>First time</b> on this MTX:</p>
-        <div class="cmd"><pre>cp -r /media/&lt;usb&gt;/Implementation ~/cavs
-podman load -i /media/&lt;usb&gt;/cavs-image-amd64.tar   <span class="c"># or cavs-image-arm64.tar on an ARM MTX</span>
+        <p>Then go to step 5. <b>First time</b> on this MTX:</p>
+        <div class="cmd"><pre>cp -r /media/&lt;disk&gt;/Implementation ~/cavs
+podman load -i /media/&lt;disk&gt;/cavs-image-amd64.tar   <span class="c"># or cavs-image-arm64.tar on an ARM MTX</span>
 cd ~/cavs
 cp pod.env.example pod.env
 nano pod.env</pre><button class="copy" type="button">Copy</button></div>
@@ -288,7 +274,7 @@ IMAGE=ghcr.io/islamzee/hci_cavs_1/cavs-bag-bridge:latest</pre><button class="cop
         <div class="note ok"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12l5 5L20 6"/></svg><span>Good: the date is <code>2026-12-04</code> or later (the ready-made copy). An earlier date means an old image; load the tar again.</span></div>
       </div></div>
 
-      <div class="step mtx"><div class="num">6</div><div class="body">
+      <div class="step mtx"><div class="num">5</div><div class="body">
         <div class="head"><h3>Start it</h3><span class="chip mtx">MTX</span></div>
         <div class="cmd"><pre>./pod.sh up
 ./pod.sh topics      <span class="c"># after about 10 seconds</span></pre><button class="copy" type="button">Copy</button></div>
@@ -296,18 +282,18 @@ IMAGE=ghcr.io/islamzee/hci_cavs_1/cavs-bag-bridge:latest</pre><button class="cop
         <div class="note stop"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg><span>It says <code>HCI-bag-v2_slim</code>? Then <code>pod.env</code> wasn't read. Check the file name and that it's next to <code>pod.sh</code>.</span></div>
       </div></div>
 
-      <div class="step view"><div class="num">7</div><div class="body">
+      <div class="step view"><div class="num">6</div><div class="body">
         <div class="head"><h3>Open the dashboard</h3><span class="chip view">Browser</span></div>
         <ul>
           <li>On the MTX itself: <code>http://localhost:8765/dashboard/</code></li>
           <li>From a laptop or tablet on the MTX network: run <code>hostname -I</code> on the MTX, then open <code>http://&lt;that address&gt;:8765/dashboard/</code></li>
           <li>On the vehicle's 1024 × 768 screen: in Firefox, press <b>Ctrl + −</b> until the zoom reads <b>67 %</b> (Firefox remembers it for this address), then <b>F11</b> for full screen. That is the size the pages are laid out for.</li>
         </ul>
-        <div class="note ok"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12l5 5L20 6"/></svg><span>Check it's the new version: <b>Sensors</b> shows numbers under Topic Rates, and <b>Faults</b> is a full page with Active Faults and Fault History. If Topic Rates stay empty, the old image is loaded (step 5).</span></div>
+        <div class="note ok"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12l5 5L20 6"/></svg><span>Check it's the new version: <b>Sensors</b> shows numbers under Topic Rates, and <b>Faults</b> is a full page with Active Faults and Fault History. If Topic Rates stay empty, the old image is loaded (step 4).</span></div>
         <div class="note warn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18h0"/></svg><span>Localhost works but the other device doesn't? The MTX firewall blocks port 8765. Ask whoever manages the MTX.</span></div>
       </div></div>
 
-      <div class="step mtx"><div class="num">8</div><div class="body">
+      <div class="step mtx"><div class="num">7</div><div class="body">
         <div class="head"><h3>Stop it when you're done</h3><span class="chip mtx">MTX</span></div>
         <div class="cmd"><pre>./pod.sh down</pre><button class="copy" type="button">Copy</button></div>
         <p>Always stop it. It keeps reading the bag, and the MTX is the vehicle's computer. <code>down</code> removes the pod completely, so it can't start again by itself after a reboot.</p>
@@ -322,10 +308,10 @@ IMAGE=ghcr.io/islamzee/hci_cavs_1/cavs-bag-bridge:latest</pre><button class="cop
       <thead><tr><th>What you see</th><th>What to do</th></tr></thead>
       <tbody>
         <tr><td><span class="sev"></span>Dashboard waits for data</td><td><code>./pod.sh logs player</code> and <code>./pod.sh logs bridge</code> show why</td></tr>
-        <tr><td><span class="sev"></span><code>./pod.sh logs bridge</code> says "exec format error"</td><td>Wrong processor type. Redo step 2 with the other <code>--platform</code></td></tr>
-        <tr><td><span class="sev"></span><code>podman: command not found</code></td><td>Install Podman from the USB drive (step 4)</td></tr>
-        <tr><td><span class="sev mild"></span>Sensors' Topic Rates empty, or the pages look like 20 Nov</td><td>Old image or old folder. Redo step 5 with the new USB files, then <code>./pod.sh restart</code> and reload the page</td></tr>
-        <tr><td><span class="sev mild"></span>Home doesn't fit on the vehicle's screen</td><td>Firefox zoom 67 % and F11 (step 7)</td></tr>
+        <tr><td><span class="sev"></span><code>./pod.sh logs bridge</code> says "exec format error"</td><td>Wrong image for the processor. Load the other tar (step 4), then <code>./pod.sh restart</code></td></tr>
+        <tr><td><span class="sev"></span><code>podman: command not found</code></td><td>Install Podman from the hard disk (step 3)</td></tr>
+        <tr><td><span class="sev mild"></span>Sensors' Topic Rates empty, or the pages look like 20 Nov</td><td>Old image or old folder. Redo step 4 with the files from the hard disk, then <code>./pod.sh restart</code> and reload the page</td></tr>
+        <tr><td><span class="sev mild"></span>Home doesn't fit on the vehicle's screen</td><td>Firefox zoom 67 % and F11 (step 6)</td></tr>
         <tr><td><span class="sev mild"></span>Pod already exists</td><td><code>./pod.sh down</code>, then <code>./pod.sh up</code></td></tr>
         <tr><td><span class="sev mild"></span>Some panels empty, others fine</td><td>That bag doesn't have those topics. Nothing to fix in the setup</td></tr>
       </tbody>
