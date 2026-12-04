@@ -108,7 +108,7 @@ they use the small copy.
 ### 2.4 On the MTX (the vehicle's computer)
 
 The MTX has no internet, so the program is brought over on a USB drive. Step-by-step instructions, including which
-file to copy for the MTX's processor type, are in [MTX_Setup/MTX_Setup_v1.md](../MTX_Setup/MTX_Setup_v1.md). In short:
+file to copy for the MTX's processor type, are in [MTX_Setup/MTX_Setup_v2.md](../MTX_Setup/MTX_Setup_v2.md). In short:
 
 1. On a laptop with internet, save the program image to the USB drive (`podman pull` + `podman save`) and copy the
    `Implementation` folder.
@@ -368,7 +368,7 @@ allowed range turns the box red with "Not saved" and the range to use.
 | Some panels stay empty, others work | That recording doesn't contain those values (see [Good to know](#9-good-to-know)). Nothing to fix. |
 | `./pod.sh up` says the pod already exists | `./pod.sh down`, then `./pod.sh up`. |
 | On the MTX it says it uses `HCI-bag-v2_slim` instead of the MTX's recording | `pod.env` wasn't read: check the file name and that it is next to `pod.sh`. |
-| On the MTX: "exec format error" | The wrong image for the MTX's processor type. See [MTX_Setup_v1.md](../MTX_Setup/MTX_Setup_v1.md) step 2. |
+| On the MTX: "exec format error" | The wrong image for the MTX's processor type. See [MTX_Setup_v2.md](../MTX_Setup/MTX_Setup_v2.md) step 2. |
 | See what the player or bridge is doing | `./pod.sh logs player` or `./pod.sh logs bridge` (Windows: `podman logs cavs-player`). |
 
 ---
