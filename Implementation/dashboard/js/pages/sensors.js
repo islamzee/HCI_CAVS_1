@@ -36,8 +36,7 @@ const CSS = `
 .sensors .tr > span:first-child { white-space: normal; overflow-wrap: anywhere; }
 .sensors .tr.crit { background: var(--bad-bg); border-left-color: var(--bad); }
 .sensors .tr.warnrow { background: var(--warn-bg); border-left-color: var(--warn); }
-.sensors .legend { font-size: 12px; color: var(--mute); margin: 6px 4px 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
-.sensors .note { font-size: 12px; color: var(--mute); margin: 4px 4px 0; }
+.sensors .legend { font-size: 11.5px; font-weight: 400; color: var(--mute); display: flex; flex-direction: column; align-items: flex-start; gap: 1px; }
 .sensors .src { font: 500 12px var(--mono); color: var(--mute); margin: 6px 4px 0; overflow-wrap: anywhere; }
 .sensors .gridwrap { flex: 1; min-height: 0; display: flex; gap: 18px; align-items: stretch; }
 .sensors .gridwrap[hidden], .sensors .camimg[hidden] { display: none; }
@@ -50,7 +49,7 @@ const TEMPLATE = `
 <div class="sensors">
   <section class="panel">
     <h3><span id="viewTitle">▣ CAMERA</span><span class="actions" id="viewBtns">
-      <button class="btn" data-view="0">CAM 0</button><button class="btn" data-view="1">CAM 1</button><button class="btn" data-view="2">CAM 2</button><button class="btn" data-view="grid">OCC GRID</button></span></h3>
+      <button class="btn" data-view="0">CAM 0</button><button class="btn" data-view="1">CAM 1</button><button class="btn" data-view="2">CAM 2</button><button class="btn" data-view="grid">OCCUPANCY GRID</button></span></h3>
     <div class="camimg" id="camBox">
       <div class="noimg" id="camX">
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.8"/><path d="M3 17l5-5 4 4 3-3 6 6"/><path d="M2 2l20 20"/></svg>
@@ -72,11 +71,11 @@ const TEMPLATE = `
   </section>
 
   <div class="side">
-    <section class="panel rates"><h3><span>TOPIC RATES</span></h3>
+    <section class="panel rates"><h3><span>TOPIC RATES</span>
+      <span class="legend"><span><b class="warn">●</b> Amber: under <span id="lgPct"></span> % of expected or delay over <span id="lgDelay"></span> ms</span>
+        <span title="Or 3 missed messages, if that is longer"><b class="bad">●</b> Red: no message for <span id="lgNone"></span> ms</span></span></h3>
       <div class="tr head"><span>Topic</span><span>Expected</span><span>Measured</span><span>Last msg</span><span>Delay</span></div>
       <div id="rates"></div>
-      <div class="legend"><span><b class="warn">●</b> Amber: under <span id="lgPct"></span> % of expected or stamp delay over <span id="lgDelay"></span> ms</span><span><b class="bad">●</b> Red: no message for <span id="lgNone"></span> ms (or 3 missed messages, if longer)</span></div>
-      <div class="note" id="ratesNote"></div>
     </section>
 
     <section class="panel"><h3><span>SENSOR HEALTH</span></h3>
@@ -151,9 +150,6 @@ export default {
     function renderRates() {
       const noMsg = getSetting("faultNoMessageMs"), delay = getSetting("faultDelayMs"), pct = getSetting("faultRatePct");
       set("lgPct", String(pct)); set("lgDelay", String(delay)); set("lgNone", String(noMsg));
-      set("ratesNote", cavs.topicRates
-        ? `Measured by the bridge over the last ${cavs.topicRates.window_s} s of bag time (calculated, not recorded).`
-        : "Waiting for the bridge's topic rates.");
       $("rates").innerHTML = TOPIC_ROWS.map(([topic, exp]) => {
         const { st, notViewed, neverArrived, crit, lowRate, slow } = rateCheck(topic, exp);
         const cell = (v, text, tone) => `<span class="mono ${tone}">${v == null ? "—" : text}</span>`;

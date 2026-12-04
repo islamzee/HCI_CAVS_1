@@ -66,6 +66,7 @@ ws.onmessage = ev => {
   bytes += ev.data.length;
   const m = JSON.parse(ev.data);
   if (m.type === "hello" || m.type === "settings") return settings(m);
+  if (m.type !== "msg") return;          // history_end, playback restart, topic_rates: not topics
   const t = m.topic, d = m.data; counts[t] = (counts[t] || 0) + 1;
   if (t === camTopic) {
     $("cam").src = "data:image/jpeg;base64," + d.jpeg;

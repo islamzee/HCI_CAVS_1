@@ -3,9 +3,12 @@
 // NOT CONNECTED TO THE VEHICLE. The dashboard is read-only: the bridge never sends anything to ROS, so the button
 // is shown disabled. It is an extra way to stop, never a replacement for the vehicle's own e-stops.
 //
-// To connect it, CAVS must first say how software requests an e-stop on the MTX (topic or service, message type,
-// how it is reset) and approve sending it from the dashboard. Then: a handler for {cmd: "estop"} in the bridge,
-// a send method in the client, and CONNECTED = true here. Rules to keep when it is connected:
+// CAVS feedback (2 Dec 2026): while the project only runs on bags the button is a placeholder, and CAVS will wire
+// it up later. When it sends something, it only publishes true to /mtx/estop (std_msgs/Bool). Never publish to
+// cmd_vel or any other drive topic. To connect it: a handler for {cmd: "estop"} in the bridge that publishes
+// std_msgs/Bool(data=True) on /mtx/estop, a send method in the client, and CONNECTED = true here.
+// Rules to keep when it is connected:
+//   - only /mtx/estop, only data=true; nothing on cmd_vel or any other drive topic
 //   - stopping is one click, with no confirmation (a confirmation delays a stop)
 //   - the E-STOP status next to it shows "Latched" only when the vehicle reports it (/mtx/estop or
 //     arbiter_status.estop), never just because the button was clicked; until then the button says it was sent

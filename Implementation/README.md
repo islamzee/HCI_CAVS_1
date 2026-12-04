@@ -42,6 +42,8 @@ If something goes wrong, the window says what to do. To see the player's own mes
 
 Only slim bags go in the repo (`Dataset/*_slim/`, made with `make_slim_bag.sh`, split into files under 100 MB). Full bags (18–23 GB) are over GitHub's 100 MB file limit and stay out (`.gitignore`).
 
+**Using the dashboard?** See the [User Guide](User_Guide/User_Guide.md): install, start, and what every page does.
+
 **Building a module?** Start with [dashboard/README.md](dashboard/README.md): the shared app, which file is yours, and the page shape. The topics and fields are in [Frontend_Data_Guide_v2.md](Frontend_Data_Guide_v2.md).
 
 **Linux server:** see [Server_Setup_v1.md](Server_Setup_v1.md).
